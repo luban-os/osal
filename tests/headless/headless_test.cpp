@@ -94,3 +94,29 @@ UTest Headless__AKeyIsThereAtOnce{"Headless.AKeyIsThereAtOnce", tag{"headless"},
     // A moment nobody notices, on a computer however busy: what it is on one that is not is in docs/architecture.md.
     expect(lt(took[took.size() / 2], std::chrono::nanoseconds{std::chrono::milliseconds{10}}));
 }};
+
+// Several programs may have their windows in one: what one of them does to its own memory ends it alone.
+UTest Headless__AMemoryMadeShorterEndsItsProgramAlone{"Headless.AMemoryMadeShorterEndsItsProgramAlone", tag{"headless"}, clause{"SAL-HEADLESS"}, [] {
+    Desk one, other;
+    std::map<Desk*, State> state;
+    for (auto* desk : {&one, &other}) {
+        desk->send(Open{.surface = 1, .title = "one", .width = 64, .height = 48});
+        const auto told = until<State>(*desk, [](const State& s) { return s.size != 0; });
+        expect(fatal(told.has_value()));
+        state[desk] = *told;
+        const auto unit = link::Shared::unit(), needs = std::uint64_t{told->wide} * told->high * 4;
+        const auto bytes = desk->memory((needs + unit - 1) / unit * unit);
+        desk->send(openhal::provider::Memory{1, bytes.size()});
+        desk->send(Frame{.surface = 1, .number = 1, .size = told->size, .memory = 1, .stride = told->wide * 4, .width = told->wide, .height = told->high});
+        expect(fatal(until<Shown>(*desk, [](const Shown& s) { return s.number == 1; }).has_value()));
+    }
+    const auto again = [&](Desk& desk) {
+        const auto& s = state[&desk];
+        desk.send(Frame{.surface = 1, .number = 2, .size = s.size, .memory = 1, .stride = s.wide * 4, .width = s.wide, .height = s.high});
+    };
+    expect(one.shortens());
+    again(one);
+    expect(one.ended() == Ended::no_displays);
+    again(other);
+    expect(until<Shown>(other, [](const Shown& s) { return s.number == 2; }).has_value());
+}};

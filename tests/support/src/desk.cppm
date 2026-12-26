@@ -30,6 +30,7 @@ public:
     bool writes(std::uint32_t surface, const std::string& text, bool typed);
     bool resizes(std::uint32_t surface, std::uint32_t wide, std::uint32_t high);
     bool closes(std::uint32_t surface);
+    bool shortens();                                                            // the file of the memory that was asked for last
     bool looks_at(std::uint32_t surface);
     bool copies(const std::string& type, const std::string& what);
     std::optional<std::string> pastes(const std::string& type);
@@ -101,6 +102,8 @@ std::span<std::byte> Desk::memory(std::uint64_t bytes) {
     auto shared = link::Shared::make(bytes);
     return shared ? s_->made.emplace_back(*std::move(shared))->bytes() : std::span<std::byte>{};
 }
+
+bool Desk::shortens() { return !s_->made.empty() && kal_fs_truncate(kal_file{s_->made.back()->file().file()}, 0) == kal_ok; }
 
 void Desk::send(const surface::Message& message) {
     const bool file = provider::handles_of(message) == 1 && !s_->made.empty();

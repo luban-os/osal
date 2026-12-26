@@ -112,7 +112,7 @@ private:
     using Handles = std::span<const link::Held>;
 
     void take(const provider::Memory& m, Handles handles) {
-        memories_.take(m, handles, false);
+        memories_.take(m, handles, link::Memories::Use::looks);
         below_->say(m, handles);
     }
     void take(const provider::Forget& f, Handles) {

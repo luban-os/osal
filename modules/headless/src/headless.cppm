@@ -15,6 +15,7 @@ public:
         std::uint32_t density { opensal::kDensity };                            // of every surface
         std::uint32_t width { 1920 }, height { 1080 };                         // of the screen they are upon, in device pixels
         bool          paced { true };                                           // a frame is shown sixty times a second at most
+        std::uint64_t most_pixels { 1ull << 26 };                               // of all its surfaces together, which are held here
     };
     Headless();
     explicit Headless(Options options);
@@ -104,7 +105,7 @@ std::optional<std::u32string> characters(std::string_view s) {
 }  // namespace
 
 Headless::Headless(Options options)
-    : options_{options}, displays_{{.lends = true, .density = options.density, .screen_width = options.width, .screen_height = options.height, .paced = options.paced}} {}
+    : options_{options}, displays_{{.lends = true, .density = options.density, .screen_width = options.width, .screen_height = options.height, .paced = options.paced, .most_pixels = options.most_pixels}} {}
 Headless::Headless() : Headless{Options{}} {}
 Headless::~Headless() = default;
 

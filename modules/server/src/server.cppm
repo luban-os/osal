@@ -280,7 +280,7 @@ private:
     }
 
     void take(const provider::Memory& m, Handles& handles) {
-        memories_.take(m, handles, false);
+        memories_.take(m, handles, link::Memories::Use::hands_on);
         const auto number = memory_numbers_[m.memory] = ++last_memory_;
         lay(provider::Memory{number, m.bytes}, handles);
     }
@@ -290,7 +290,7 @@ private:
     }
     // The number the displays know the memory of a picture by, which lies within it.
     std::uint32_t picture(std::uint32_t memory, std::uint64_t offset, std::uint32_t stride, std::uint32_t width, std::uint32_t height) {
-        if (!display::lies_within(memories_.at(memory)->bytes().size(), offset, stride, width, height)) throw Misfit{std::format("a picture does not lie within memory {}", memory)};
+        if (!display::lies_within(memories_.at(memory)->size(), offset, stride, width, height)) throw Misfit{std::format("a picture does not lie within memory {}", memory)};
         return memory_numbers_.at(memory);
     }
 
@@ -448,7 +448,7 @@ private:
         const auto asked = std::ranges::find(asked_, std::pair{g.number, g.type});
         if (asked == asked_.end()) return;    // one that nobody waits for any more
         asked_.erase(asked);
-        const bool there = g.there && (g.bytes == 0 || link::Shared::map(handles[0], g.bytes, false).has_value());
+        const bool there = g.there && (g.bytes == 0 || link::Shared::known(handles[0], g.bytes).has_value());
         lay(display::Give{g.number, g.type, there, there ? g.bytes : 0}, there ? std::span<const link::Held>(handles) : std::span<const link::Held>{});
     }
     void take(const Drag&, Handles&) {}    // the part is not stated: no provider of displays can yet
