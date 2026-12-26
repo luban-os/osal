@@ -1,0 +1,15 @@
+# The program `osal`, an ok image: the same file on every system.
+[package]
+namespace   = "osal"
+name        = "program"
+version     = "0.1.0"
+description = "Shows the windows of a program that speaks opensal"
+license     = "Apache-2.0"
+
+[targets.osal]
+kind = "bin"
+main = "src/main.cpp"
+
+[dependencies]
+osal.server = { path = "../../modules/server" }
+osal.screen = { path = "../../modules/screen" }

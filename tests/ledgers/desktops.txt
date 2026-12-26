@@ -1,0 +1,7 @@
+# Where a system has windows of its own and a card, or a driver that is one in software ([ledger.desktops], the CI job `desktop`).
+
+# opensal's checks of windows hold before the windows of Linux, macOS and Windows
+SAL-SYSTEM
+
+# what a card draws by Vulkan is seen from the memory it wrote, of the size the window has, and nothing waits for one that is gone
+SAL-VULKAN

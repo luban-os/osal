@@ -1,0 +1,123 @@
+// A program used by its windows: what is seen of it, and what is done to it.
+import std;
+import mcpplibs.mtest;
+import opensal.keys;
+import osal.desk;
+
+using namespace mcpplibs::mtest;
+using namespace osal;
+using namespace opensal::surface;
+
+namespace {
+template <class M> std::optional<M> until(Desk& desk, auto is_so) {
+    while (auto m = desk.receive())
+        if (auto* of = std::get_if<M>(&*m); of && is_so(*of)) return std::move(*of);
+    return std::nullopt;
+}
+void window(Desk& desk) {
+    desk.send(Open{.surface = 1, .title = "one", .width = 64, .height = 48});
+    expect(fatal(until<State>(desk, [](const State& s) { return (s.flags & opensal::is::typed_to) != 0; }).has_value()));
+}
+std::uint32_t word(std::span<const std::byte> b, std::size_t at) {
+    std::uint32_t v = 0;
+    for (std::size_t i = 0; i < 4; ++i) v = v << 8 | std::to_integer<std::uint32_t>(b[at + i]);
+    return v;
+}
+}  // namespace
+
+UTest Headless__TextIsWrittenOrTyped{"Headless.TextIsWrittenOrTyped", tag{"headless"}, clause{"SAL-HEADLESS"}, [] {
+    Desk desk;
+    window(desk);
+    // To a program that wants no text, by keys: those the keyboard has.
+    expect(desk.person().writes(1, "Hi!"));
+    std::string typed;
+    while (typed.size() < 3) {
+        const auto key = until<Key>(desk, [](const Key& k) { return k.press == Press::down && k.symbol < 0x100; });
+        expect(fatal(key.has_value()));
+        typed.push_back(static_cast<char>(key->symbol));
+    }
+    expect(typed == "Hi!") << typed;
+    expect(!desk.person().writes(1, "你好") && !desk.person().writes(9, "a") && !desk.person().writes(1, "\xff"));
+    // To one that does, as an input method has it.
+    desk.send(Typing{.surface = 1, .wanted = true});
+    for (int i = 0; i < 1000 && !desk.person().displays().wants_text(display_of(1)); ++i) std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    std::string text = "第一行 ";
+    for (int i = 0; i < 2000; ++i) text += "字";
+    expect(desk.person().writes(1, text + "\nsecond"));
+    std::string written;
+    bool enter = false;
+    while (!written.ends_with("second")) {
+        auto m = desk.receive();
+        expect(fatal(m.has_value()));
+        if (const auto* t = std::get_if<Text>(&*m)) written += t->text;
+        if (const auto* k = std::get_if<Key>(&*m); k && k->press == Press::down && k->symbol == opensal::keys::sym::enter) enter = written.size() == text.size();
+    }
+    expect(written == text + "second" && enter);
+    expect(desk.person().strikes(1, "Ctrl+Shift+S") && !desk.person().strikes(1, "Ctrl+Nothing"));
+    const auto saved = until<Key>(desk, [](const Key& k) { return k.symbol == 'S'; });
+    expect((saved && (saved->modifiers & 3) == 3));
+}};
+
+UTest Headless__APictureIsAFileOthersRead{"Headless.APictureIsAFileOthersRead", tag{"headless"}, clause{"SAL-HEADLESS"}, [] {
+    openhal::display::Seen seen{300, 200, std::vector<std::uint32_t>(300 * 200, 0xff204060u), 1};
+    std::mt19937 random{7};
+    for (std::size_t i = 0; i < 9000; ++i) seen.pixels[i] = 0xff000000u | (random() & 0xffffff);
+    const auto file = png(seen);
+    expect(word(file, 0) == 0x89504e47u && word(file, 8) == 13u && word(file, 16) == 300u && word(file, 20) == 200u);
+    expect(file.size() < 9000 * 4) << "what repeats costs little: " << file.size();
+    // Another reader of the format judges it, where there is one (tools/ci); here, that its parts are whole.
+    std::size_t at = 8, parts = 0;
+    while (at < file.size()) at += 12 + word(file, at), ++parts;
+    expect(at == file.size() && parts == 3u);
+    if (const char* out = std::getenv("OSAL_TEST_PNG")) {
+        std::ofstream to{out, std::ios::binary};
+        to.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+    }
+}};
+
+// From the keyboard of the displays to the program, by osal: two connections, and a thread at each end of both.
+UTest Headless__AKeyIsThereAtOnce{"Headless.AKeyIsThereAtOnce", tag{"headless"}, clause{"SAL-INPUT"}, [] {
+    using Clock = std::chrono::steady_clock;
+    Desk desk;
+    window(desk);
+    std::vector<std::chrono::nanoseconds> took;
+    for (int i = 0; i < 500; ++i) {
+        const auto began = Clock::now();
+        expect(fatal(desk.types(1, 30, i % 2 == 0)));
+        expect(fatal(until<Key>(desk, [](const Key&) { return true; }).has_value()));
+        took.push_back(Clock::now() - began);
+        std::this_thread::sleep_for(std::chrono::microseconds{200});    // as from a hand: each of them finds everybody asleep
+    }
+    std::ranges::sort(took);
+    const auto us = [&](std::size_t n) { return std::chrono::duration<double, std::micro>(took[n]).count(); };
+    std::println("a key reaches the program after {:.0f} us, 99 of 100 within {:.0f} us", us(took.size() / 2), us(took.size() * 99 / 100));
+    // A moment nobody notices, on a computer however busy: what it is on one that is not is in docs/architecture.md.
+    expect(lt(took[took.size() / 2], std::chrono::nanoseconds{std::chrono::milliseconds{10}}));
+}};
+
+// Several programs may have their windows in one: what one of them does to its own memory ends it alone.
+UTest Headless__AMemoryMadeShorterEndsItsProgramAlone{"Headless.AMemoryMadeShorterEndsItsProgramAlone", tag{"headless"}, clause{"SAL-HEADLESS"}, [] {
+    Desk one, other;
+    std::map<Desk*, State> state;
+    for (auto* desk : {&one, &other}) {
+        desk->send(Open{.surface = 1, .title = "one", .width = 64, .height = 48});
+        const auto told = until<State>(*desk, [](const State& s) { return s.size != 0; });
+        expect(fatal(told.has_value()));
+        state[desk] = *told;
+        const auto unit = link::Shared::unit(), needs = std::uint64_t{told->wide} * told->high * 4;
+        const auto bytes = desk->memory((needs + unit - 1) / unit * unit);
+        desk->send(openhal::provider::Memory{1, bytes.size()});
+        desk->send(Frame{.surface = 1, .number = 1, .size = told->size, .memory = 1, .stride = told->wide * 4, .width = told->wide, .height = told->high});
+        expect(fatal(until<Shown>(*desk, [](const Shown& s) { return s.number == 1; }).has_value()));
+    }
+    const auto again = [&](Desk& desk) {
+        const auto& s = state[&desk];
+        desk.send(Frame{.surface = 1, .number = 2, .size = s.size, .memory = 1, .stride = s.wide * 4, .width = s.wide, .height = s.high});
+    };
+    const auto shown = [](Desk& desk) { return until<Shown>(desk, [](const Shown& s) { return s.number == 2; }).has_value(); };
+    const bool shorter = one.shortens();    // a system may keep the length of a memory, and of one that is mapped
+    again(one);
+    expect(shorter ? one.ended() == Ended::no_displays : shown(one));
+    again(other);
+    expect(shown(other));
+}};

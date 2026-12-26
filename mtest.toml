@@ -1,0 +1,20 @@
+# How osal's tests are run and judged (mcpplibs.mtest): the C++ programs `mcpp test` builds, and the requirement ledgers their
+# cases' clauses meet. CI runs mtest's set `full` (every case), which the ledgers are judged by.
+
+[project]
+store = ".mtest"
+jobs  = 0
+
+[host]
+kind = "mcpp"
+args = ["--workspace"]
+
+[ledger.requirements]
+file     = "tests/ledgers/requirements.txt"
+evidence = "clauses"
+hosts    = ["linux"]
+
+[ledger.desktops]
+file     = "tests/ledgers/desktops.txt"
+evidence = "clauses"
+hosts    = ["linux-desktop", "macos-desktop", "windows-desktop"]

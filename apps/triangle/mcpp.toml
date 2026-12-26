@@ -1,0 +1,29 @@
+# The program `triangle`: a window that Vulkan draws in, by mvulkan, and what CI draws with a card on every system.
+[package]
+namespace   = "osal"
+name        = "triangle"
+version     = "0.1.0"
+description = "A triangle that Vulkan draws in a window of osal"
+license     = "Apache-2.0"
+
+[targets.triangle]
+kind = "bin"
+main = "src/main.cpp"
+
+[dependencies]
+osal.vulkan   = { path = "../../modules/vulkan" }
+osal.client   = { path = "../../modules/client" }
+luban.mvulkan    = { git = "https://github.com/luban-os/mvulkan.git", rev = "95b17a2f6ef0af1e2f6ae5620c565e4a1eb82095" }
+compat.vulkan-headers = "1.4.357.0"
+
+[test]
+programs = "directory"
+discover = ["tests/*.cpp"]
+
+[dev-dependencies]
+osal.headless    = { path = "../../modules/headless" }
+osal.server      = { path = "../../modules/server" }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "91d3229d27fe481ff2f48560d07525ae96985944", default-features = false }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "91d3229d27fe481ff2f48560d07525ae96985944" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "a58868b1e8d92fc601ea9495b2aaa33055db6b41" }
+mcpplibs.mtest   = "0.11.6"

@@ -1,0 +1,21 @@
+# osal.server: the surfaces of one program, by opensal's rules, each upon a display that openhal lends.
+[package]
+namespace   = "osal"
+name        = "server"
+version     = "0.1.0"
+description = "A program's surfaces (opensal) upon displays that are asked for (openhal): the rules, whatever the displays are"
+license     = "Apache-2.0"
+
+[targets.server]
+kind = "lib"
+
+[dependencies]
+osal.letters     = { path = "../letters" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "a58868b1e8d92fc601ea9495b2aaa33055db6b41" }
+openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "e669531208edc7b393b167c2f84e92fdc8a6183d" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "91d3229d27fe481ff2f48560d07525ae96985944" }
+openhal.client   = { git = "https://github.com/luban-os/ohal.git", rev = "91d3229d27fe481ff2f48560d07525ae96985944" }
+
+[build]
+sources = ["src/*.cppm"]
+
