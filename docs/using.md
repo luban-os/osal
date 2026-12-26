@@ -7,7 +7,7 @@ osal [--monitors] [--confined=<name>] [--parts=<name>,<name>...]
 ```
 
 It is started by a program that has windows, with a connection as its input: the variable `OPENSAL` names it, or it lies beside that
-program, or on `PATH`. It starts `openhal-display` for its displays, or uses what `OPENHAL_DISPLAY` names.
+program, beside the loader that runs it, or on `PATH`. It starts `openhal-display` for its displays, or uses what `OPENHAL_DISPLAY` names.
 
 | Word | Meaning |
 |---|---|
