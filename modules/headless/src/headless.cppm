@@ -182,9 +182,9 @@ bool Headless::writes(std::uint32_t surface, std::string_view text) {
     if (!all || !shape(surface)) return false;
     if (displays_.wants_text(display::kAskedFor + surface)) {
         // A line's end is a key, also where text is written.
-        for (const auto line : text | std::views::split('\n') | std::views::enumerate) {
-            const auto& [n, part] = line;
-            if (n) strikes(surface, "Enter");
+        bool first = true;
+        for (const auto part : text | std::views::split('\n')) {
+            if (!std::exchange(first, false)) strikes(surface, "Enter");
             const std::string_view piece{part.begin(), part.end()};
             for (std::size_t at = 0; at < piece.size();) {    // what one message holds, and no character in two
                 auto end = std::min(piece.size(), at + 3000);
