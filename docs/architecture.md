@@ -31,7 +31,8 @@ it is there after 22 to 27 us, 99 of 100 within 110 us (`Headless.AKeyIsThereAtO
 
 ## What is believed of a program
 
-Nothing. Each message is read whole or ends the conversation; a picture is within its memory, or is none. A person's act is a number that
+Nothing. Each message is read whole or ends the conversation; a picture is within its memory, or is none. The server knows how
+long a memory is and does not map it: a program that makes it shorter ends its own windows and no other's. A person's act is a number that
 `server` gave out: to which surface, when, and whether it was a paste, is kept here (`acts.cppm`), and a program can only show it.
 
 A program that is confined (`--confined=<name>`) has a border and a title of osal's making. The title begins with the name, which nothing

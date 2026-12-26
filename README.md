@@ -3,12 +3,10 @@
 The implementation of [opensal](https://github.com/openlifa/opensal): a program's windows, upon whatever displays
 [openhal](https://github.com/openlifa/openhal) gives.
 
-A part of [Luban OS](https://github.com/luban-os/luban). **Nothing in it is any system's**: the program `osal` is one ok image, the
-same file on Linux, macOS and Windows, and what differs lies beneath, in openkal and in [ohal](https://github.com/luban-os/ohal).
+A part of [Luban OS](https://github.com/luban-os/luban), and of use without it. C++23 modules. Nothing in it is any system's: the
+program `osal` is one ok image, and what differs lies beneath, in openkal and in [ohal](https://github.com/luban-os/ohal).
 
-```
-a program ── opensal ──> osal ── openhal ──> openhal-display ──> windows of the system, or a machine's monitor
-```
+> **Status: in development.** Windows on Linux, macOS and Windows, a machine's monitor, and windows in memory.
 
 ```cpp
 import osal.client;
@@ -20,13 +18,18 @@ osal::client::Window window{*to, {.title = "Hello", .name = "hello", .width = 64
 | Path | What it holds |
 |---|---|
 | [`modules/server`](modules/server) | the rules: surfaces, a person's acts, what a confined program is given |
-| [`modules/client`](modules/client) | a program's side: windows and their pictures |
-| [`modules/screen`](modules/screen) | all surfaces upon one display, where no other system has windows |
+| [`modules/client`](modules/client), [`modules/vulkan`](modules/vulkan) | a program's side: windows and their pictures, or those Vulkan draws |
+| [`modules/screen`](modules/screen), [`modules/letters`](modules/letters) | all surfaces upon one display, where no other system has windows |
 | [`modules/headless`](modules/headless) | surfaces in memory, and the hands and eyes of who uses a program by them |
-| [`modules/vulkan`](modules/vulkan) | a window that Vulkan draws in, by [mvulkan](https://github.com/luban-os/mvulkan) |
-| [`modules/letters`](modules/letters) | a few letters, for what is drawn without a system's |
 | [`apps/osal`](apps/osal) | the program |
 | [`apps/letter`](apps/letter), [`apps/triangle`](apps/triangle) | small programs with windows, to try it with |
+
+## What it is not
+
+- Not a window system: on a desktop its windows are that system's, by ohal; alone it shows one program at a time.
+- Not a toolkit: a program draws its pictures itself, or by a library of its own.
+
+## Documents
 
 [Architecture](docs/architecture.md) | [using it](docs/using.md)
 
@@ -34,9 +37,10 @@ osal::client::Window window{*to, {.title = "Hello", .name = "hello", .width = 64
 
 ```bash
 xlings install                                    # mcpp, mtest and okrun, as .xlings.json pins them
-mcpp build --workspace                            # for this system
 mcpp build -p apps/osal --target x86_64-openkal   # the image
 mtest run --set full
 ```
+
+## License
 
 Apache-2.0.

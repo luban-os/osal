@@ -114,9 +114,10 @@ UTest Headless__AMemoryMadeShorterEndsItsProgramAlone{"Headless.AMemoryMadeShort
         const auto& s = state[&desk];
         desk.send(Frame{.surface = 1, .number = 2, .size = s.size, .memory = 1, .stride = s.wide * 4, .width = s.wide, .height = s.high});
     };
-    if (!one.shortens()) skip("a memory that is mapped cannot be made shorter here");    // ohal's own checks do it where nobody maps it
+    const auto shown = [](Desk& desk) { return until<Shown>(desk, [](const Shown& s) { return s.number == 2; }).has_value(); };
+    const bool shorter = one.shortens();    // a system may keep the length of a memory, and of one that is mapped
     again(one);
-    expect(one.ended() == Ended::no_displays);
+    expect(shorter ? one.ended() == Ended::no_displays : shown(one));
     again(other);
-    expect(until<Shown>(other, [](const Shown& s) { return s.number == 2; }).has_value());
+    expect(shown(other));
 }};
