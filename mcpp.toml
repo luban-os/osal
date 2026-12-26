@@ -1,7 +1,7 @@
 # osal: Luban OS's implementation of opensal. All of it is the same on every system: the program `osal` is an ok image, and what
 # differs by system is beneath openkal and in ohal's providers. This root is the tests, and builds nothing itself.
 [workspace]
-members = ["modules/letters", "modules/server", "modules/client", "modules/screen", "modules/headless", "apps/osal", "apps/letter", "tests/support"]
+members = ["modules/letters", "modules/server", "modules/client", "modules/screen", "modules/headless", "modules/vulkan", "apps/osal", "apps/letter", "apps/triangle", "tests/support"]
 
 [workspace.toolchain]
 default = "gcc@16.1.0"
@@ -35,13 +35,13 @@ osal.server      = { path = "modules/server" }
 osal.headless    = { path = "modules/headless" }
 osal.client      = { path = "modules/client" }
 osal.screen      = { path = "modules/screen" }
-openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "7004be30188a3e1f124593f6e76790063e291b7d" }
-openlifa.opensal-conformance = { git = "https://github.com/openlifa/opensal.git", rev = "7004be30188a3e1f124593f6e76790063e291b7d" }
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "57bbbbef7cd3d824fc82efda1d0cc9a35a53cd0d" }
-openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "1ef574dda4ed4587c9c56a3338cdec6a02206b8b" }
-openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "57bbbbef7cd3d824fc82efda1d0cc9a35a53cd0d", default-features = false }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "e7014a38e7e3f81b32e49d8fea6cb180baf87318" }
+openlifa.opensal-conformance = { git = "https://github.com/openlifa/opensal.git", rev = "e7014a38e7e3f81b32e49d8fea6cb180baf87318" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "264461735da8221f93ca742edc3c67662403e094" }
+openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "e669531208edc7b393b167c2f84e92fdc8a6183d" }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "264461735da8221f93ca742edc3c67662403e094", default-features = false }
 mcpplibs.mtest   = "0.11.6"
 
 # The implementation ohal's modules name, for every package of the workspace, until it is indexed (openkal-windows 0.24.11).
 [target.windows.dependencies]
-mcpplibs.openkal-windows = { git = "https://github.com/openkal-org/openkal-windows.git", rev = "589d172111fd21ca33825e134ee9c887e0a7008b" }
+mcpplibs.openkal-windows = { git = "https://github.com/openkal-org/openkal-windows.git", rev = "22b8d0c1ea6a503556b52e9049295235e2e6d78e" }

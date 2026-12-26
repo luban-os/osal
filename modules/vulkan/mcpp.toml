@@ -1,0 +1,21 @@
+# osal.vulkan: a surface that Vulkan draws in, by mvulkan: its pictures are shown from the memory the card wrote.
+[package]
+namespace   = "osal"
+name        = "vulkan"
+version     = "0.1.0"
+description = "A window of opensal that Vulkan draws in, by mvulkan"
+license     = "Apache-2.0"
+
+[targets.vulkan]
+kind = "lib"
+
+[dependencies]
+osal.client      = { path = "../client" }
+luban.mvulkan    = { git = "https://github.com/luban-os/mvulkan.git", rev = "0fd1cd9d9bdd43f09e67246f8a705b509b76cdee" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "264461735da8221f93ca742edc3c67662403e094" }
+openhal.client   = { git = "https://github.com/luban-os/ohal.git", rev = "264461735da8221f93ca742edc3c67662403e094" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "e7014a38e7e3f81b32e49d8fea6cb180baf87318" }
+compat.vulkan-headers = "1.4.357.0"
+
+[build]
+sources = ["src/*.cppm"]

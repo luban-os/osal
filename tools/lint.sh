@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # osal's rules, checked on every push before the builds:
-#   systems  nothing here is any system's: no header, no preprocessor, no source or dependency that a manifest has for one system
-#   layers   a module imports the standard library, openkal, openhal, opensal and osal's own: never xlings, Luban or a desktop
+#   systems  nothing here is any system's: no header but Vulkan's, no preprocessor, no source or dependency that a manifest has for one system
+#   layers   a module imports the standard library, openkal, openhal, opensal and osal's own: never xlings, Luban or a desktop; what
+#            Vulkan draws in, mvulkan as well
 #   layout   a package says what it is in a README.md; a README has at most 50 lines
 #   privacy  nothing identifies a person; `privacy-ok: <why>` for a line that must
 set -euo pipefail
@@ -9,13 +10,14 @@ cd "$(dirname "$0")/.."
 fail=0
 wrong() { echo "$1"; echo "$2"; fail=1; }
 
-hits="$(git ls-files '*.cpp' '*.cppm' | xargs grep -nE '^[[:space:]]*#[[:space:]]*(include|if|ifdef|ifndef|elif|define|pragma)\b' || true)"
+hits="$(git ls-files '*.cpp' '*.cppm' | xargs grep -nE '^[[:space:]]*#[[:space:]]*(include|if|ifdef|ifndef|elif|define|pragma)\b' | grep -vE '^(modules/vulkan|apps/triangle)/[^:]+:[0-9]+:#include <vulkan/vulkan_core\.h>$' || true)"
 [[ -z "$hits" ]] || wrong "systems: a header or the preprocessor:" "$hits"
 hits="$(git ls-files '*/mcpp.toml' | xargs grep -nE '^\[target\.|^\[feature' || true)"
 [[ -z "$hits" ]] || wrong "systems: a package that is another on some system:" "$hits"
 
 hits="$(git ls-files '*.cpp' '*.cppm' | xargs grep -nE '^[[:space:]]*(export[[:space:]]+)?import[[:space:]]+' \
-        | grep -vE 'import[[:space:]]+(std|openkal(\.[a-z_]+)*|openhal(\.[a-z_]+)*|opensal(\.[a-z_]+)*|osal(\.[a-z_]+)*);' | grep -vE '^(tests|apps/[a-z]+/tests)/[^:]+:[0-9]+:import mcpplibs\.' || true)"
+        | grep -vE 'import[[:space:]]+(std|openkal(\.[a-z_]+)*|openhal(\.[a-z_]+)*|opensal(\.[a-z_]+)*|osal(\.[a-z_]+)*);' | grep -vE '^(tests|apps/[a-z]+/tests)/[^:]+:[0-9]+:import mcpplibs\.' \
+        | grep -vE '^(modules/vulkan|apps/triangle)/[^:]+:[0-9]+:(export )?import luban\.mvulkan;$' || true)"
 [[ -z "$hits" ]] || wrong "layers: a module of neither the standard library, openkal, openhal, opensal nor osal:" "$hits"
 
 while IFS= read -r file; do

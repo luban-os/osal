@@ -23,9 +23,10 @@ osal::client::Window window{*to, {.title = "Hello", .name = "hello", .width = 64
 | [`modules/client`](modules/client) | a program's side: windows and their pictures |
 | [`modules/screen`](modules/screen) | all surfaces upon one display, where no other system has windows |
 | [`modules/headless`](modules/headless) | surfaces in memory, and the hands and eyes of who uses a program by them |
+| [`modules/vulkan`](modules/vulkan) | a window that Vulkan draws in, by [mvulkan](https://github.com/luban-os/mvulkan) |
 | [`modules/letters`](modules/letters) | a few letters, for what is drawn without a system's |
 | [`apps/osal`](apps/osal) | the program |
-| [`apps/letter`](apps/letter) | a small program with windows, to try it with |
+| [`apps/letter`](apps/letter), [`apps/triangle`](apps/triangle) | small programs with windows, to try it with |
 
 [Architecture](docs/architecture.md) | [using it](docs/using.md)
 

@@ -554,7 +554,8 @@ private:
             const auto there = s.frame && n < static_cast<std::int32_t>(s.frame->height) ? std::clamp(static_cast<std::int32_t>(s.frame->width) - (inner.x - s.at.x), 0, inner.width) : 0;
             if (there > 0) {
                 const auto* from = reinterpret_cast<const std::uint32_t*>(s.memory->bytes().data() + s.frame->offset + std::uint64_t{s.frame->stride} * static_cast<std::uint32_t>(n)) + (inner.x - s.at.x);
-                over(to + inner.x, from, there);
+                if (s.framed) std::transform(from, from + there, to + inner.x, [](std::uint32_t p) { return p | 0xff000000; });    // opaque, whatever it says
+                else over(to + inner.x, from, there);
             }
             if (edged || s.as == As::window) std::fill_n(to + inner.x + there, inner.width - there, kNothing);
         }

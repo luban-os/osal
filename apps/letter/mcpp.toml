@@ -13,7 +13,7 @@ main = "src/main.cpp"
 [dependencies]
 osal.client      = { path = "../../modules/client" }
 osal.letters     = { path = "../../modules/letters" }
-openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "7004be30188a3e1f124593f6e76790063e291b7d" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "e7014a38e7e3f81b32e49d8fea6cb180baf87318" }
 
 [test]
 programs = "directory"
@@ -23,7 +23,7 @@ discover = ["tests/*.cpp"]
 osal.headless    = { path = "../../modules/headless" }
 osal.server      = { path = "../../modules/server" }
 osal.screen      = { path = "../../modules/screen" }
-openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "57bbbbef7cd3d824fc82efda1d0cc9a35a53cd0d", default-features = false }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "264461735da8221f93ca742edc3c67662403e094", default-features = false }
 mcpplibs.openkal = ">=0.27.1, <0.28.0"
 mcpplibs.os      = "0.4.24"
 mcpplibs.mtest   = "0.11.6"

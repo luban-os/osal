@@ -38,6 +38,21 @@ while (auto message = (*to)->wait(std::chrono::seconds{1})) {
 
 `apps/letter` is a whole one: text, the clipboard, a menu, files that are dropped.
 
+## A program that a card draws
+
+`osal.vulkan` gives a window to Vulkan ([mvulkan](https://github.com/luban-os/mvulkan)); from there on it is Vulkan. The card writes a picture into
+memory the provider of the surfaces has as well, so no processor copies it before the screen has it.
+
+```cpp
+import osal.vulkan;
+
+osal::vulkan::Window window{*to, Open{.title = "Hello", .name = "hello", .width = 640, .height = 480}};
+window.comes(std::chrono::seconds{10});                             // it has a size, which a swapchain asks for
+VkSurfaceKHR surface = luban::mvulkan::surface_of(instance, window);
+```
+
+`apps/triangle` is a whole one. `OPENHAL_GPU` names the provider of cards, or `openhal-gpu` lies beside the program.
+
 ## A program without a screen
 
 `osal::Headless` shows a program's windows in memory. What is there is asked for (`windows`, `sees`, and `png` for a file), and what a

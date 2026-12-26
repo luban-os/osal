@@ -27,10 +27,15 @@ public:
     std::optional<surface::Message> wait(std::chrono::nanoseconds most, std::vector<link::Held>* handles = nullptr);
     // One that no surface has had.
     std::uint32_t number() { return ++last_; }
+    // What comes about this surface, on the thread that reads and before anybody hears it: for one whose pictures are shown by a
+    // thread of its own, whatever the program waits for meanwhile. Without `seen` no more: it is not being called when this returns.
+    void watch(std::uint32_t surface, std::function<void(const surface::Message&)> seen);
 
 private:
-    using User::User;
+    struct Watches;
+    Surfaces(link::Provider provider, std::function<void()> woken, std::shared_ptr<Watches> watches);
     std::atomic<std::uint32_t> last_ { 0 };
+    std::shared_ptr<Watches>   watches_;
 };
 
 // A picture to be drawn: rows of blue, green, red and opacity, colours multiplied by it.
@@ -44,7 +49,7 @@ struct Canvas {
 // A surface and its pictures: two, of which one is drawn while the other is seen. It is shut with this object.
 class Window {
 public:
-    // The number is chosen here.
+    // The number is chosen here, unless one is said.
     Window(std::shared_ptr<Surfaces> of, surface::Open open);
     Window(std::shared_ptr<Surfaces> of, surface::Pop pop);
     ~Window();
@@ -59,6 +64,10 @@ public:
     // What was said; true where it was of this one's state or its pictures, which are kept here.
     bool hear(const surface::Message& message);
 
+    // The last picture is not shown yet.
+    bool waits() const { return waits_; }
+    // One may be shown now.
+    bool ready() const { return !waits_ && !gone_ && state_.size != 0 && (state_.flags & opensal::is::seen) != 0; }
     // The next to be drawn, of the size it has: none while the last one is not shown, or nobody sees it.
     std::optional<Canvas> next();
     // It is drawn: what of it is other than in the last one, in device pixels; all where nothing is named.
@@ -71,7 +80,6 @@ private:
         std::shared_ptr<Memory> memory;
         std::uint32_t           width { 0 }, height { 0 };
     };
-    bool ready() const { return !waits_ && !gone_ && state_.size != 0 && (state_.flags & opensal::is::seen) != 0; }
     void say(std::uint32_t memory, std::uint64_t offset, std::uint32_t stride, std::span<const opensal::Rect> changed);
 
     std::shared_ptr<Surfaces>  of_;
@@ -96,12 +104,38 @@ module :private;
 
 namespace osal::client {
 
+struct Surfaces::Watches {
+    std::mutex                                                              mutex;
+    std::map<std::uint32_t, std::function<void(const surface::Message&)>> all;
+
+    void see(const link::Received& received) {
+        const std::lock_guard held{mutex};
+        const auto message = all.empty() ? std::unexpected(std::string{}) : surface::decode(received.bytes);
+        if (!message) return;
+        const auto number = std::visit([]<class M>(const M& m) -> std::uint32_t {
+            if constexpr (std::same_as<M, openhal::provider::Gone>) return m.number;
+            else if constexpr (requires { m.surface; }) return m.surface;
+            else return 0;
+        }, *message);
+        if (const auto of = all.find(number); of != all.end()) of->second(*message);
+    }
+};
+
+Surfaces::Surfaces(link::Provider provider, std::function<void()> woken, std::shared_ptr<Watches> watches)
+    : User{std::move(provider), std::move(woken), [watches](const link::Received& received) { watches->see(received); }}, watches_{watches} {}
+
+void Surfaces::watch(std::uint32_t surface, std::function<void(const surface::Message&)> seen) {
+    const std::lock_guard held{watches_->mutex};
+    if (seen) watches_->all.insert_or_assign(surface, std::move(seen));
+    else watches_->all.erase(surface);
+}
+
 std::expected<std::shared_ptr<Surfaces>, std::string> Surfaces::open(std::function<void()> woken, std::span<const std::string> words) {
     return link::reach(opensal::kVariable, "osal", words).and_then([&](link::Provider provider) { return at(std::move(provider), std::move(woken)); });
 }
 
 std::expected<std::shared_ptr<Surfaces>, std::string> Surfaces::at(link::Provider provider, std::function<void()> woken) {
-    std::shared_ptr<Surfaces> made{new Surfaces{std::move(provider), std::move(woken)}};
+    std::shared_ptr<Surfaces> made{new Surfaces{std::move(provider), std::move(woken), std::make_shared<Watches>()}};
     return made->meet().and_then([&]() -> std::expected<std::shared_ptr<Surfaces>, std::string> {
         if (!std::ranges::contains(made->hello().interfaces, opensal::kInterface)) return std::unexpected("the provider shows no surfaces, or those of another version");
         return made;
@@ -117,8 +151,8 @@ std::optional<surface::Message> Surfaces::wait(std::chrono::nanoseconds most, st
     return *std::move(message);
 }
 
-Window::Window(std::shared_ptr<Surfaces> of, surface::Open open) : of_{std::move(of)}, number_{open.surface = of_->number()} { of_->say(open); }
-Window::Window(std::shared_ptr<Surfaces> of, surface::Pop pop) : of_{std::move(of)}, number_{pop.surface = of_->number()} { of_->say(pop); }
+Window::Window(std::shared_ptr<Surfaces> of, surface::Open open) : of_{std::move(of)}, number_{open.surface ? open.surface : (open.surface = of_->number())} { of_->say(open); }
+Window::Window(std::shared_ptr<Surfaces> of, surface::Pop pop) : of_{std::move(of)}, number_{pop.surface ? pop.surface : (pop.surface = of_->number())} { of_->say(pop); }
 Window::~Window() {
     if (!gone_) of_->say(surface::Shut{number_});
 }

@@ -33,7 +33,7 @@ jobs:
       - name: Build the images
         run: |
           for arch in x86_64 aarch64; do
-            mcpp build -p apps/osal -p apps/letter --target "$arch-openkal"
+            mcpp build -p apps/osal -p apps/letter -p apps/triangle --target "$arch-openkal"
             mkdir -p "images/$arch"
             find "target/$arch-openkal" -path '*/bin/*.oke' -exec cp {} "images/$arch/" \;
           done

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Before a system's own windows (CI job `desktop`): opensal's checks of windows, and the images, the same files on every system:
-# tools/ci/desktop.sh <directory of the images>. On Linux an X server without a monitor is made. OSAL_TEST_DISPLAYS: ohal.sh.
+# Before a system's own windows (CI job `desktop`): opensal's checks of windows, what a card draws, and the images, the same files on
+# every system: tools/ci/desktop.sh <directory of the images>. On Linux an X server without a monitor is made. OSAL_TEST_DISPLAYS,
+# OPENHAL_GPU and VK_DRIVER_FILES: ohal.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 images="$(cd "${1:?usage: desktop.sh <images>}" && pwd)"
@@ -14,12 +15,16 @@ if [ "$host" = linux ]; then
   export DISPLAY=:99
 fi
 
-MTEST_HOST=$host-desktop mtest run --set full --program '*system_test' --group "$GITHUB_RUN_ID-desktop-$host" \
-  --env "OSAL_TEST_DISPLAYS=$OSAL_TEST_DISPLAYS" ${DISPLAY:+--env "DISPLAY=$DISPLAY"} | tee run.txt
-grep -qE '^run .* 0 skipped' run.txt || { echo "::error::a case was skipped"; exit 1; }
+for program in '*system_test' '*triangle_test'; do
+  MTEST_HOST=$host-desktop mtest run --set full --program "$program" --group "$GITHUB_RUN_ID-desktop-$host" \
+    --env "OSAL_TEST_DISPLAYS=$OSAL_TEST_DISPLAYS" ${DISPLAY:+--env "DISPLAY=$DISPLAY"} | tee run.txt
+  grep -qE '^run .* 0 skipped' run.txt || { echo "::error::a case was skipped"; exit 1; }
+done
 MTEST_HOST=$host-desktop mtest gate --set full --group "$GITHUB_RUN_ID-desktop-$host"
 
 echo "::group::the images"
 chmod +x "$images"/*.oke
-OPENSAL="$images/osal.oke" OPENHAL_DISPLAY="$OSAL_TEST_DISPLAYS" okrun "$images/letter.oke" --check
+for image in letter triangle; do
+  OPENSAL="$images/osal.oke" OPENHAL_DISPLAY="$OSAL_TEST_DISPLAYS" okrun "$images/$image.oke" --check
+done
 echo "::endgroup::"
