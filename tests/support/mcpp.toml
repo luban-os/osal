@@ -12,9 +12,9 @@ kind = "lib"
 [dependencies]
 osal.server      = { path = "../../modules/server" }
 osal.headless    = { path = "../../modules/headless" }
-openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "e7014a38e7e3f81b32e49d8fea6cb180baf87318" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "cd053440afb69b8b3d963e4bc432f2e3e106b186" }
 openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "e669531208edc7b393b167c2f84e92fdc8a6183d" }
-openlifa.opensal-conformance = { git = "https://github.com/openlifa/opensal.git", rev = "e7014a38e7e3f81b32e49d8fea6cb180baf87318" }
+openlifa.opensal-conformance = { git = "https://github.com/openlifa/opensal.git", rev = "cd053440afb69b8b3d963e4bc432f2e3e106b186" }
 openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "264461735da8221f93ca742edc3c67662403e094" }
 mcpplibs.openkal = ">=0.27.1, <0.28.0"
 mcpplibs.mtest   = "0.11.6"

@@ -11,10 +11,10 @@ kind = "lib"
 
 [dependencies]
 osal.client      = { path = "../client" }
-luban.mvulkan    = { git = "https://github.com/luban-os/mvulkan.git", rev = "0fd1cd9d9bdd43f09e67246f8a705b509b76cdee" }
+luban.mvulkan    = { git = "https://github.com/luban-os/mvulkan.git", rev = "95b17a2f6ef0af1e2f6ae5620c565e4a1eb82095" }
 openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "264461735da8221f93ca742edc3c67662403e094" }
 openhal.client   = { git = "https://github.com/luban-os/ohal.git", rev = "264461735da8221f93ca742edc3c67662403e094" }
-openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "e7014a38e7e3f81b32e49d8fea6cb180baf87318" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "cd053440afb69b8b3d963e4bc432f2e3e106b186" }
 compat.vulkan-headers = "1.4.357.0"
 
 [build]
