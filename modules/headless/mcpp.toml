@@ -11,10 +11,10 @@ kind = "lib"
 
 [dependencies]
 osal.server      = { path = "../server" }
-openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "cd053440afb69b8b3d963e4bc432f2e3e106b186" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "a58868b1e8d92fc601ea9495b2aaa33055db6b41" }
 openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "e669531208edc7b393b167c2f84e92fdc8a6183d" }
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "264461735da8221f93ca742edc3c67662403e094" }
-openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "264461735da8221f93ca742edc3c67662403e094", default-features = false }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "ef86754205bb1a2bc4307222493769749a966786" }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "ef86754205bb1a2bc4307222493769749a966786", default-features = false }
 
 [build]
 sources = ["src/*.cppm"]
