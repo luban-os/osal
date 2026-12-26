@@ -1,0 +1,19 @@
+# osal.screen: one screen for all the surfaces of a program: a machine's, where no other system has windows.
+[package]
+namespace   = "osal"
+name        = "screen"
+version     = "0.1.0"
+description = "A program's surfaces upon one display: put together, pointed at and typed to"
+license     = "Apache-2.0"
+
+[targets.screen]
+kind = "lib"
+
+[dependencies]
+osal.server      = { path = "../server" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "7004be30188a3e1f124593f6e76790063e291b7d" }
+openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "1ef574dda4ed4587c9c56a3338cdec6a02206b8b" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "57bbbbef7cd3d824fc82efda1d0cc9a35a53cd0d" }
+
+[build]
+sources = ["src/*.cppm"]

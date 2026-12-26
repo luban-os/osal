@@ -1,0 +1,20 @@
+# osal.headless: surfaces in memory, and a person's hands for who has none: tests, and whoever uses a program by its windows.
+[package]
+namespace   = "osal"
+name        = "headless"
+version     = "0.1.0"
+description = "A program's surfaces in memory, seen and used by another program"
+license     = "Apache-2.0"
+
+[targets.headless]
+kind = "lib"
+
+[dependencies]
+osal.server      = { path = "../server" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "7004be30188a3e1f124593f6e76790063e291b7d" }
+openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "1ef574dda4ed4587c9c56a3338cdec6a02206b8b" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "57bbbbef7cd3d824fc82efda1d0cc9a35a53cd0d" }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "57bbbbef7cd3d824fc82efda1d0cc9a35a53cd0d", default-features = false }
+
+[build]
+sources = ["src/*.cppm"]

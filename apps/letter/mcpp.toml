@@ -1,0 +1,29 @@
+# The program `letter`: a program with windows, to try osal with, and what CI shows on every system.
+[package]
+namespace   = "osal"
+name        = "letter"
+version     = "0.1.0"
+description = "A small program with windows, for trying osal"
+license     = "Apache-2.0"
+
+[targets.letter]
+kind = "bin"
+main = "src/main.cpp"
+
+[dependencies]
+osal.client      = { path = "../../modules/client" }
+osal.letters     = { path = "../../modules/letters" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "7004be30188a3e1f124593f6e76790063e291b7d" }
+
+[test]
+programs = "directory"
+discover = ["tests/*.cpp"]
+
+[dev-dependencies]
+osal.headless    = { path = "../../modules/headless" }
+osal.server      = { path = "../../modules/server" }
+osal.screen      = { path = "../../modules/screen" }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "57bbbbef7cd3d824fc82efda1d0cc9a35a53cd0d", default-features = false }
+mcpplibs.openkal = ">=0.27.1, <0.28.0"
+mcpplibs.os      = "0.4.24"
+mcpplibs.mtest   = "0.11.6"

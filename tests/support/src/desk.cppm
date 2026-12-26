@@ -1,0 +1,173 @@
+// osal.desk: a program and a person at the displays of memory, with osal's rules between them: the harness of opensal's checks.
+export module osal.desk;
+
+import std;
+export import opensal.conformance.surface;
+export import osal.headless;
+export import osal.server;
+
+export namespace osal {
+
+class Desk {
+public:
+    Desk();
+    explicit Desk(Manner manner);
+    Desk(Manner manner, Headless::Options options);
+    ~Desk();
+
+    // openhal's harness of a provider's user.
+    std::span<std::byte> memory(std::uint64_t bytes);
+    void send(const surface::Message& message);
+    std::optional<surface::Message> receive();
+    std::optional<surface::Message> receive(std::chrono::nanoseconds most);
+    // And opensal's, of a person.
+    std::vector<std::string> contents() const;
+    void gives(std::uint64_t number, const std::string& type, const std::string& what);
+    bool types(std::uint32_t surface, std::uint32_t code, bool down);
+    bool points(std::uint32_t surface, double x, double y);
+    bool presses(std::uint32_t surface, std::uint32_t button, bool down);
+    bool turns(std::uint32_t surface, std::int32_t down);
+    bool writes(std::uint32_t surface, const std::string& text, bool typed);
+    bool resizes(std::uint32_t surface, std::uint32_t wide, std::uint32_t high);
+    bool closes(std::uint32_t surface);
+    bool looks_at(std::uint32_t surface);
+    bool copies(const std::string& type, const std::string& what);
+    std::optional<std::string> pastes(const std::string& type);
+    bool drops(std::uint32_t surface, double x, double y, const std::string& name, const std::string& what);
+    std::optional<opensal::conformance::Sight> sees(std::uint32_t surface);
+
+    // How the conversation ended, once it has.
+    std::optional<Ended> ended(std::chrono::seconds most = std::chrono::seconds{10});
+
+    Headless& person();
+
+private:
+    struct State;
+    std::unique_ptr<State> s_;
+};
+
+}  // namespace osal
+
+module :private;
+
+import mcpplibs.mtest;
+import openkal.fs;
+import openkal.types;
+
+namespace osal {
+
+namespace ev = openhal::input::ev;
+
+struct Desk::State {
+    Headless                                   person;
+    explicit State(Headless::Options options) : person{options} {}
+    std::shared_ptr<link::End>                 program;
+    std::unique_ptr<link::Inbox>               inbox;
+    std::vector<std::shared_ptr<link::Shared>> made;
+    std::vector<link::Held>                    came;
+    std::filesystem::path                      files;
+    std::future<Ended>                         serves;
+};
+
+Desk::Desk() : Desk{Manner{}, Headless::Options{}} {}
+Desk::Desk(Manner manner) : Desk{std::move(manner), Headless::Options{}} {}
+Desk::Desk(Manner manner, Headless::Options options) : s_{std::make_unique<State>(options)} {
+    using namespace mcpplibs::mtest;
+    auto ends = link::End::pair();
+    expect(fatal(ends.has_value()));
+    s_->serves = std::async(std::launch::async, [this, end = std::move(ends->second), manner]() mutable { return serve(std::move(end), s_->person.stage(), manner); });
+    s_->program = std::move(ends->first);
+    s_->inbox = std::make_unique<link::Inbox>(s_->program);
+}
+
+Headless& Desk::person() { return s_->person; }
+std::optional<surface::Message> Desk::receive() { return receive(std::chrono::seconds{10}); }
+bool Desk::types(std::uint32_t surface, std::uint32_t code, bool down) { return s_->person.keys(surface, code, down); }
+bool Desk::points(std::uint32_t surface, double x, double y) { return s_->person.points(surface, x, y); }
+bool Desk::presses(std::uint32_t surface, std::uint32_t button, bool down) { return s_->person.presses(surface, button, down); }
+bool Desk::writes(std::uint32_t surface, const std::string& text, bool typed) { return s_->person.displays().writes(display_of(surface), text, typed), true; }
+bool Desk::resizes(std::uint32_t surface, std::uint32_t wide, std::uint32_t high) { return s_->person.displays().resizes(display_of(surface), wide, high), true; }
+bool Desk::closes(std::uint32_t surface) { return s_->person.closes(surface); }
+bool Desk::looks_at(std::uint32_t surface) { return s_->person.displays().looks_at(surface ? display_of(surface) : 0), true; }
+
+Desk::~Desk() {
+    s_->inbox.reset();
+    s_->program.reset();
+    std::error_code ignored;
+    if (!s_->files.empty()) std::filesystem::remove_all(s_->files, ignored);
+}
+
+std::span<std::byte> Desk::memory(std::uint64_t bytes) {
+    auto shared = link::Shared::make(bytes);
+    return shared ? s_->made.emplace_back(*std::move(shared))->bytes() : std::span<std::byte>{};
+}
+
+void Desk::send(const surface::Message& message) {
+    const bool file = provider::handles_of(message) == 1 && !s_->made.empty();
+    s_->program->send(surface::encode(message), file ? std::span(&s_->made.back()->file(), 1) : std::span<const link::Held>{});
+}
+
+std::optional<surface::Message> Desk::receive(std::chrono::nanoseconds most) {
+    auto received = s_->inbox->wait(most);
+    if (!received) return std::nullopt;
+    auto message = surface::decode(received->bytes);
+    if (!message) return std::nullopt;
+    s_->came = std::move(received->handles);
+    return *std::move(message);
+}
+
+std::vector<std::string> Desk::contents() const {
+    std::vector<std::string> all;
+    for (const auto& held : s_->came) {
+        kal_node_info info{};
+        info.self_size = sizeof info;
+        const bool sized = kal_fs_file_info(kal_file{held.file()}, kal::fs::field::size, &info) == kal_ok;
+        const auto mapped = sized && info.size ? link::Shared::map(held, info.size, false) : std::unexpected(std::string{});
+        const auto bytes = mapped ? (*mapped)->bytes() : std::span<std::byte>{};
+        all.emplace_back(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    }
+    return all;
+}
+
+void Desk::gives(std::uint64_t number, const std::string& type, const std::string& what) {
+    const auto bytes = memory(link::Shared::unit());
+    std::ranges::copy(std::as_bytes(std::span(what)), bytes.begin());
+    send(surface::Give{number, type, true, what.size()});
+}
+
+bool Desk::turns(std::uint32_t surface, std::int32_t down) {
+    s_->person.displays().presses(display_of(surface), {{ev::rel, ev::rel_wheel_hi, -down}});
+    return true;
+}
+bool Desk::copies(const std::string& type, const std::string& what) {
+    const auto bytes = std::as_bytes(std::span(what));
+    s_->person.displays().copies(type, {bytes.begin(), bytes.end()});
+    return true;
+}
+std::optional<std::string> Desk::pastes(const std::string& type) {
+    for (int i = 0; i < 500 && !std::ranges::contains(s_->person.displays().copied(), type); ++i) std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    const auto bytes = s_->person.displays().pastes(type);
+    return bytes ? std::optional(std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size())) : std::nullopt;
+}
+bool Desk::drops(std::uint32_t surface, double x, double y, const std::string& name, const std::string& what) {
+    if (s_->files.empty()) {
+        static std::atomic<int> made{0};
+        s_->files = std::filesystem::temp_directory_path() / std::format("osal-desk-{}-{}", std::chrono::steady_clock::now().time_since_epoch().count(), ++made);
+        std::filesystem::create_directories(s_->files);
+    }
+    std::ofstream{s_->files / name, std::ios::binary} << what;
+    return s_->person.drops(surface, x, y, {s_->files / name});
+}
+std::optional<opensal::conformance::Sight> Desk::sees(std::uint32_t surface) {
+    auto s = s_->person.sees(surface);
+    return s ? std::optional(opensal::conformance::Sight{s->width, s->height, std::move(s->pixels)}) : std::nullopt;
+}
+
+std::optional<Ended> Desk::ended(std::chrono::seconds most) {
+    if (!s_->serves.valid() || s_->serves.wait_for(most) != std::future_status::ready) return std::nullopt;
+    return s_->serves.get();
+}
+
+static_assert(opensal::conformance::Harness<Desk>);
+
+}  // namespace osal

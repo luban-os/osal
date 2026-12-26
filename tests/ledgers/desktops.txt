@@ -1,0 +1,4 @@
+# Where a system has windows of its own ([ledger.desktops], the CI job `desktop`).
+
+# opensal's checks of windows hold before the windows of Linux, macOS and Windows
+SAL-SYSTEM

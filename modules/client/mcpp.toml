@@ -1,0 +1,19 @@
+# osal.client: a program's side of opensal: windows and their pictures, over a connection.
+[package]
+namespace   = "osal"
+name        = "client"
+version     = "0.1.0"
+description = "A program's windows (opensal): the conversation, their pictures, and what is copied and dropped"
+license     = "Apache-2.0"
+
+[targets.client]
+kind = "lib"
+
+[dependencies]
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "7004be30188a3e1f124593f6e76790063e291b7d" }
+openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "1ef574dda4ed4587c9c56a3338cdec6a02206b8b" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "57bbbbef7cd3d824fc82efda1d0cc9a35a53cd0d" }
+openhal.client   = { git = "https://github.com/luban-os/ohal.git", rev = "57bbbbef7cd3d824fc82efda1d0cc9a35a53cd0d" }
+
+[build]
+sources = ["src/*.cppm"]

@@ -1,0 +1,10 @@
+{
+  "$schema-comment": "Build tools of luban-os/osal: `xlings install` in this directory installs them (mcpp, mtest, okrun).",
+  "projectScope": false,
+  "mirror": "GLOBAL",
+  "workspace": {
+    "mcpp": "2026.12.22.1",
+    "mtest": "0.11.6",
+    "okrun": "0.10.0"
+  }
+}

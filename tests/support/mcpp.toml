@@ -1,0 +1,23 @@
+# The harness of opensal's checks: a program, and a person at surfaces in memory, with osal's rules between them.
+[package]
+namespace   = "osal"
+name        = "desk"
+version     = "0.1.0"
+description = "A program and a person at osal's surfaces, for its tests"
+license     = "Apache-2.0"
+
+[targets.desk]
+kind = "lib"
+
+[dependencies]
+osal.server      = { path = "../../modules/server" }
+osal.headless    = { path = "../../modules/headless" }
+openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "7004be30188a3e1f124593f6e76790063e291b7d" }
+openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "1ef574dda4ed4587c9c56a3338cdec6a02206b8b" }
+openlifa.opensal-conformance = { git = "https://github.com/openlifa/opensal.git", rev = "7004be30188a3e1f124593f6e76790063e291b7d" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "57bbbbef7cd3d824fc82efda1d0cc9a35a53cd0d" }
+mcpplibs.openkal = ">=0.27.1, <0.28.0"
+mcpplibs.mtest   = "0.11.6"
+
+[build]
+sources = ["src/*.cppm"]

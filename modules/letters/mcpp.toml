@@ -1,0 +1,13 @@
+# osal.letters: the few letters a provider of surfaces draws itself.
+[package]
+namespace   = "osal"
+name        = "letters"
+version     = "0.1.0"
+description = "Letters of five pixels by seven"
+license     = "Apache-2.0"
+
+[targets.letters]
+kind = "lib"
+
+[build]
+sources = ["src/*.cppm"]

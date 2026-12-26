@@ -1,0 +1,30 @@
+# osal's requirements ([ledger.requirements] of mtest.toml): a case meets one by stating its clause and passing.
+
+# windows, dialogs and what pops up beside them come, have a size with a number, show their pictures, and go as opensal
+# says (3, 4): opensal's checks hold, at a whole and at a broken density
+SAL-SURFACES
+
+# keys, the pointer, wheels, fingers and text reach the surface a person is at, and no other (6, 7)
+SAL-INPUT
+
+# what takes another's place, or reads what was copied, is done for a person's act and not without one, nor for an old one (5, 8)
+SAL-ACTS
+
+# a confined program: its windows bear the name of where it runs, whatever it says; it is given the clipboard for a paste alone,
+# or where the person says yes; a person leaves its whole screen by keys it does not hear of (5.3, 8.4)
+SAL-CONFINED
+
+# a program that does not answer a person who closes its window can be ended by them (3.7)
+SAL-CLOSE
+
+# what does not fit ends the conversation with its reason, whatever it is (2.4)
+SAL-UNTRUSTED
+
+# a program is seen and used by its windows, in memory, by one who holds no screen: text, keys, a picture as a file
+SAL-HEADLESS
+
+# all the surfaces of a program lie upon the one display there is: over one another, seen through, pointed at and typed to
+SAL-SCREEN
+
+# a program with windows, a menu, a clipboard and files works by osal, and looks the same wherever it is shown
+SAL-PROGRAM
