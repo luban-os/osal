@@ -42,6 +42,6 @@ openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "e66
 openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "91d3229d27fe481ff2f48560d07525ae96985944", default-features = false }
 mcpplibs.mtest   = "0.11.6"
 
-# The implementation ohal's modules name, for every package of the workspace, until it is indexed (openkal-windows 0.24.11).
+# The implementation ohal's modules name, for every package of the workspace, until it is indexed (openkal-windows 0.24.12).
 [target.windows.dependencies]
 mcpplibs.openkal-windows = { git = "https://github.com/openkal-org/openkal-windows.git", rev = "22b8d0c1ea6a503556b52e9049295235e2e6d78e" }
