@@ -26,6 +26,9 @@ A program draws in memory it made, and says which memory. `server` hands its num
 picture in osal. `screen` copies where several surfaces are put together, only what changed; a window that has the screen to itself is
 not copied there either.
 
+A key costs two connections: from the displays to osal, and from there to the program. On an i9-13900K with other work (load average 18)
+it is there after 22 to 27 us, 99 of 100 within 110 us (`Headless.AKeyIsThereAtOnce`, an optimised build).
+
 ## What is believed of a program
 
 Nothing. Each message is read whole or ends the conversation; a picture is within its memory, or is none. A person's act is a number that

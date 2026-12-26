@@ -74,3 +74,23 @@ UTest Headless__APictureIsAFileOthersRead{"Headless.APictureIsAFileOthersRead", 
         to.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
     }
 }};
+
+// From the keyboard of the displays to the program, by osal: two connections, and a thread at each end of both.
+UTest Headless__AKeyIsThereAtOnce{"Headless.AKeyIsThereAtOnce", tag{"headless"}, clause{"SAL-INPUT"}, [] {
+    using Clock = std::chrono::steady_clock;
+    Desk desk;
+    window(desk);
+    std::vector<std::chrono::nanoseconds> took;
+    for (int i = 0; i < 500; ++i) {
+        const auto began = Clock::now();
+        expect(fatal(desk.types(1, 30, i % 2 == 0)));
+        expect(fatal(until<Key>(desk, [](const Key&) { return true; }).has_value()));
+        took.push_back(Clock::now() - began);
+        std::this_thread::sleep_for(std::chrono::microseconds{200});    // as from a hand: each of them finds everybody asleep
+    }
+    std::ranges::sort(took);
+    const auto us = [&](std::size_t n) { return std::chrono::duration<double, std::micro>(took[n]).count(); };
+    std::println("a key reaches the program after {:.0f} us, 99 of 100 within {:.0f} us", us(took.size() / 2), us(took.size() * 99 / 100));
+    // A moment nobody notices, on a computer however busy: what it is on one that is not is in docs/architecture.md.
+    expect(lt(took[took.size() / 2], std::chrono::nanoseconds{std::chrono::milliseconds{10}}));
+}};
