@@ -36,7 +36,7 @@ osal::client::Window window{*to, {.title = "Hello", .name = "hello", .width = 64
 ## Build and test
 
 ```bash
-xlings install                                    # mcpp, mtest and okrun, as .xlings.json pins them
+xlings install                                    # mcpp, mtest and okrun, as xlings.toml pins them
 mcpp build -p apps/osal --target x86_64-openkal   # the image
 mtest run --set full
 ```
