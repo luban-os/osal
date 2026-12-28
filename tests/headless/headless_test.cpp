@@ -2,6 +2,7 @@
 import std;
 import mcpplibs.mtest;
 import opensal.keys;
+import osal.client;
 import osal.desk;
 
 using namespace mcpplibs::mtest;
@@ -73,6 +74,34 @@ UTest Headless__APictureIsAFileOthersRead{"Headless.APictureIsAFileOthersRead", 
         std::ofstream to{out, std::ios::binary};
         to.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
     }
+}};
+
+// One picture of another size between two of this one: the next is drawn whole, and nothing beyond itself.
+UTest Headless__WhatIsDrawnAgainIsOfTheSizeThereIs{"Headless.WhatIsDrawnAgainIsOfTheSizeThereIs", tag{"headless"}, clause{"SAL-HEADLESS"}, [] {
+    Headless person;
+    auto     ends = openhal::link::End::pair();
+    expect(fatal(ends.has_value()));
+    std::jthread serves{[&, end = ends->second] { serve(end, person.stage()); }};
+    ends->second.reset();
+    auto met = client::Surfaces::at({std::move(ends->first), nullptr});
+    expect(fatal(met.has_value()));
+    const auto     program = *std::move(met);
+    client::Window one{program, Open{.title = "one", .width = 200, .height = 100}};
+    const auto     draws = [&](std::uint32_t width, std::uint32_t height) {
+        for (;;) {
+            if (one.state().wide == width && one.state().high == height)
+                if (const auto canvas = one.next()) return one.show({{0, 0, 10, 10}}), canvas->stale;
+            const auto message = program->wait(std::chrono::seconds{10});
+            expect(fatal(message.has_value()));
+            one.hear(*message);
+        }
+    };
+    draws(200, 100), draws(200, 100);
+    expect(draws(200, 100) == std::vector<opensal::Rect>{{0, 0, 10, 10}});
+    person.resizes(one.number(), 300, 60);
+    expect(draws(300, 60) == std::vector<opensal::Rect>{{0, 0, 300, 60}});
+    person.resizes(one.number(), 200, 100);
+    expect(draws(200, 100) == std::vector<opensal::Rect>{{0, 0, 200, 100}});
 }};
 
 // From the keyboard of the displays to the program, by osal: two connections, and a thread at each end of both.

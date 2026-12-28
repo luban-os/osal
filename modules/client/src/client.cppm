@@ -173,7 +173,9 @@ std::optional<Canvas> Window::next() {
     if (!ready()) return std::nullopt;
     auto&      one = two_[draws_];
     const auto width = state_.wide, height = state_.high, stride = width * 4;
-    const bool fresh = !one.memory || one.width != width || one.height != height;
+    // What this one lacks is what the last one changed, where that was a picture of this size.
+    const auto& before = two_[1 - draws_];
+    const bool  fresh = !one.memory || one.width != width || one.height != height || before.width != width || before.height != height;
     if (!one.memory || one.memory->bytes().size() < std::uint64_t{stride} * height) {
         auto memory = Memory::share(of_, std::uint64_t{stride} * height);
         if (!memory) return std::nullopt;
