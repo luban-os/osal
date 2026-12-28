@@ -16,6 +16,9 @@ class Window final : public luban::mvulkan::Window {
 public:
     Window(std::shared_ptr<client::Surfaces> of, opensal::surface::Open open);
     Window(std::shared_ptr<client::Surfaces> of, opensal::surface::Pop pop);
+    // A surface that is there: `now` answers it as whoever opened it has it by now, everything heard that has come. It shows no
+    // more there, and stays until this is gone.
+    Window(std::shared_ptr<client::Surfaces> of, std::uint32_t surface, const std::function<const client::Window&()>& now);
     ~Window() override;
 
     std::uint32_t number() const { return number_; }
@@ -66,6 +69,12 @@ Window::Window(std::shared_ptr<client::Surfaces> of, surface::Pop pop) : of_{std
     const std::lock_guard held{mutex_};
     of_->watch(number_, [this](const surface::Message& m) { hear(m); });
     window_.emplace(of_, pop);
+}
+Window::Window(std::shared_ptr<client::Surfaces> of, std::uint32_t surface, const std::function<const client::Window&()>& now) : of_{std::move(of)}, number_{surface} {
+    // What is said meanwhile waits until this holds nothing: it is heard after what `now` answers, once more perhaps.
+    const std::lock_guard held{mutex_};
+    of_->watch(number_, [this](const surface::Message& m) { hear(m); });
+    window_.emplace(now(), client::Window::Same{});
 }
 Window::~Window() { of_->watch(number_, {}); }
 

@@ -13,7 +13,7 @@ main = "src/main.cpp"
 [dependencies]
 osal.vulkan   = { path = "../../modules/vulkan" }
 osal.client   = { path = "../../modules/client" }
-luban.mvulkan    = { git = "https://github.com/luban-os/mvulkan.git", rev = "95b17a2f6ef0af1e2f6ae5620c565e4a1eb82095" }
+luban.mvulkan    = { git = "https://github.com/luban-os/mvulkan.git", rev = "25443f626901034570f5ec4354ab41fec6c12784" }
 compat.vulkan-headers = "1.4.357.0"
 
 [test]
@@ -23,7 +23,7 @@ discover = ["tests/*.cpp"]
 [dev-dependencies]
 osal.headless    = { path = "../../modules/headless" }
 osal.server      = { path = "../../modules/server" }
-openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "91d3229d27fe481ff2f48560d07525ae96985944", default-features = false }
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "91d3229d27fe481ff2f48560d07525ae96985944" }
-openlifa.opensal = { git = "https://github.com/openlifa/opensal.git", rev = "17c3643557a009932934bb0946310b8149dd9333" }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "f6ba192a3b8623726af2025aded132a25a80dcce", default-features = false }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "f6ba192a3b8623726af2025aded132a25a80dcce" }
+openlifa.opensal = "0.8.1"
 mcpplibs.mtest   = "0.11.6"
