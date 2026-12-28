@@ -6,7 +6,8 @@ into="${1:?usage: ohal.sh <directory>}"
 rev=$(sed -n 's/^openhal\.link *=.*rev *= *"\([0-9a-f]*\)".*/\1/p' "$(dirname "$0")/../../modules/server/mcpp.toml")
 git clone -q https://github.com/luban-os/ohal.git "$into"
 git -C "$into" checkout -q "$rev"
-(cd "$into" && bash tools/ci/card.sh && mcpp build -p modules/display -p modules/gpu)
+# As its own CI does: xlings lets a tool run in a tree that names it once it is installed for that tree.
+(cd "$into" && bash tools/ci/tools.sh mcpp && bash tools/ci/card.sh && mcpp build -p modules/display -p modules/gpu)
 says() {    # <variable> <program>
   local program; program=$(find "$into/target" -type f \( -name "$2" -o -name "$2.exe" \) -path '*/bin/*' | head -n 1)
   [ -n "$program" ] || { echo "::error::$2 was not built"; exit 1; }
