@@ -66,6 +66,23 @@ UTest Server__PopupsHold{"Server.PopupsHold", tag{"server"}, clause{"SAL-SURFACE
     Desk desk;
     held(opensal::conformance::check_popups(desk));
 }};
+UTest Server__ReadersAreBrought{"Server.ReadersAreBrought", tag{"server"}, clause{"SAL-SUBJECT"}, [] {
+    {
+        Desk desk{{.confined = {}, .parts = {}, .readers = std::make_shared<Readers>()}};
+        held(opensal::conformance::check_subject(desk));
+    }
+    // What a program speaks is known as soon as it says so, and no longer once it is gone.
+    std::atomic<int> told { 0 };
+    const auto       readers = std::make_shared<Readers>([&] { ++told; });
+    {
+        Desk desk{{.confined = {}, .parts = {}, .readers = readers}};
+        window(desk, {.surface = 1, .title = "Notes", .width = 300, .height = 200});
+        desk.send(Speaks{.protocol = "openmui.tree@0.1", .surface = 1, .node = "main"});
+        expect(sooner([&] { return readers->speaks().nodes == std::map<std::uint32_t, std::string>{{1, "main"}}; }));
+        expect(told >= 1);
+    }
+    expect(sooner([&] { return readers->speaks().protocol.empty(); }) && !readers->bring("agent:ada", May::read).has_value());
+}};
 UTest Server__WhatDoesNotFitEndsIt{"Server.WhatDoesNotFitEndsIt", tag{"server"}, clause{"SAL-UNTRUSTED"}, [] {
     held(opensal::conformance::check_untrusted([] { return std::make_unique<Desk>(); }));
 }};

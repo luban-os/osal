@@ -37,6 +37,11 @@ public:
     bool drops(std::uint32_t surface, double x, double y, const std::string& name, const std::string& what);
     std::optional<opensal::conformance::Sight> sees(std::uint32_t surface);
 
+    // One who reads the program's subject (Manner::readers), and what passes between the two.
+    bool reads(const std::string& who, surface::May most);
+    bool passes(const std::string& words);
+    void ends_reading();
+
     // How the conversation ended, once it has.
     std::optional<Ended> ended(std::chrono::seconds most = std::chrono::seconds{10});
 
@@ -68,12 +73,15 @@ struct Desk::State {
     std::vector<link::Held>                    came;
     std::filesystem::path                      files;
     std::future<Ended>                         serves;
+    std::shared_ptr<Readers>                   readers;
+    std::shared_ptr<link::End>                 reader, read;                    // the one who reads; the program's end of it
 };
 
 Desk::Desk() : Desk{Manner{}, Headless::Options{}} {}
 Desk::Desk(Manner manner) : Desk{std::move(manner), Headless::Options{}} {}
 Desk::Desk(Manner manner, Headless::Options options) : s_{std::make_unique<State>(options)} {
     using namespace mcpplibs::mtest;
+    s_->readers = manner.readers;
     auto ends = link::End::pair();
     expect(fatal(ends.has_value()));
     s_->serves = std::async(std::launch::async, [this, end = std::move(ends->second), manner]() mutable { return serve(std::move(end), s_->person.stage(), manner); });
@@ -102,6 +110,29 @@ std::span<std::byte> Desk::memory(std::uint64_t bytes) {
     auto shared = link::Shared::make(bytes);
     return shared ? s_->made.emplace_back(*std::move(shared))->bytes() : std::span<std::byte>{};
 }
+
+bool Desk::reads(const std::string& who, surface::May most) {
+    if (!s_->readers) return false;
+    // What the program said a moment ago may be on its way.
+    std::expected<std::shared_ptr<link::End>, std::string> met = std::unexpected(std::string{});
+    for (int tries = 0; tries < 20 && !met; ++tries) {
+        met = s_->readers->bring(who, most);
+        if (!met) std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    }
+    if (met) s_->reader = *std::move(met), s_->read.reset();
+    return met.has_value();
+}
+bool Desk::passes(const std::string& words) {
+    if (!s_->read && !s_->came.empty()) s_->read = std::make_shared<link::End>(s_->came.front().release().h), s_->came.clear();
+    if (!s_->read || !s_->reader) return false;
+    const auto one_way = [&](link::End& from, link::End& to) {
+        if (!from.send(std::as_bytes(std::span(words)))) return false;
+        const auto came = to.receive();
+        return came && std::ranges::equal(came->bytes, std::as_bytes(std::span(words)));
+    };
+    return one_way(*s_->read, *s_->reader) && one_way(*s_->reader, *s_->read);
+}
+void Desk::ends_reading() { s_->reader.reset(); }
 
 bool Desk::shortens() { return !s_->made.empty() && kal_fs_truncate(kal_file{s_->made.back()->file().file()}, 0) == kal_ok; }
 
