@@ -25,7 +25,8 @@ public:
     virtual bool over() const = 0;
 };
 
-// Makes one. `woken` is called, from any thread, when there is something to hear.
+// Makes one. `woken` is called, from any thread, when there is something to hear. It may be called for as long as somebody has
+// it: after the end it wakes nobody.
 using Raise = std::function<std::expected<std::unique_ptr<Stage>, std::string>(std::function<void()> woken)>;
 
 // The displays of a provider: `named`, or the one OPENHAL_DISPLAY names, or `openhal-display`; one that is started has these words.

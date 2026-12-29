@@ -11,11 +11,35 @@ export namespace osal {
 
 namespace surface = opensal::surface;
 
+// Who may read what the program means (opensal §13, the part `subject`). Whoever serves the program makes one and gives it to
+// `serve`; from then on it says what the program speaks, and brings one who reads. Asked from any thread.
+class Readers {
+public:
+    // `changed`: what the program speaks is another, or it is gone; on the thread that serves.
+    explicit Readers(std::function<void()> changed = {});
+    ~Readers();
+    struct Speaks {
+        std::string                          protocol;    // empty: it has no subject
+        std::map<std::uint32_t, std::string> nodes;       // whose picture each surface is
+    };
+    Speaks speaks() const;
+    // The reader's end of a connection whose other is the program's. The program is told who reads, and the most they may do.
+    std::expected<std::shared_ptr<link::End>, std::string> bring(std::string who, surface::May most);
+
+    struct State;                                     // `serve` has it too
+    const std::shared_ptr<State>& state() const { return state_; }
+
+private:
+    std::shared_ptr<State> state_;
+};
+
 struct Manner {
     // The name of where the program runs, for one that is confined (opensal §5.3); empty for one that is not.
     std::string confined;
     // The parts it was given; none: all that are there.
     std::vector<std::string> parts;
+    // Who reads the program's subject; none: nobody does, and the part is not there.
+    std::shared_ptr<Readers> readers;
 };
 
 enum class Ended : std::uint8_t { program_gone, program_wrong, person, no_displays };
@@ -31,6 +55,8 @@ constexpr std::uint32_t display_of(std::uint32_t surface) { return display::kAsk
 module :private;
 
 import openhal.link.talk;
+import openkal.conn;
+import openkal.types;
 import opensal.keys;
 import osal.acts;
 import osal.signs;
@@ -96,13 +122,87 @@ struct Own {
     std::uint32_t                 memory_number { 0 };
 };
 
+}  // namespace
+
+struct Readers::State {
+    std::mutex            mutex;
+    std::function<void()> changed, wake;                                   // `wake`: whoever serves says what waits
+    Speaks                now;
+    std::uint64_t         last { 0 };
+    std::vector<std::pair<Reader, link::Held>> waits;                      // the program's end goes with it
+};
+Readers::Readers(std::function<void()> changed) : state_{std::make_shared<State>()} { state_->changed = std::move(changed); }
+Readers::~Readers() = default;
+Readers::Speaks Readers::speaks() const {
+    const std::lock_guard held{state_->mutex};
+    return state_->now;
+}
+std::expected<std::shared_ptr<link::End>, std::string> Readers::bring(std::string who, May most) {
+    kal_conn ours{}, theirs{};
+    if (kal_conn_pair(kal::conn::messages_with_handles.bits, &ours, &theirs) != kal_ok) return std::unexpected("no connection can be made");
+    auto                  end = std::make_shared<link::End>(ours.h);
+    link::Held            other{kal_handle{kal::kind::conn, theirs.h}};
+    std::function<void()> wake;
+    {
+        const std::lock_guard held{state_->mutex};
+        if (state_->now.protocol.empty()) return std::unexpected("the program has no subject that is read");
+        if (!state_->wake) return std::unexpected("the program is gone");
+        state_->waits.emplace_back(Reader{.number = ++state_->last, .protocol = state_->now.protocol, .who = std::move(who), .most = most}, std::move(other));
+        wake = state_->wake;
+    }
+    wake();
+    return end;
+}
+
+namespace {
+
+// Rung from any thread when there is something to hear. It is held by whoever rings it too: one who was about to when the
+// conversation ended rings it for nobody.
+class Bell {
+public:
+    void ring() {
+        {
+            const std::lock_guard held{mutex_};
+            rung_ = true;
+        }
+        changed_.notify_all();
+    }
+    // Until it is rung, or it is `due`.
+    void wait(std::optional<std::uint64_t> due) {
+        std::unique_lock held{mutex_};
+        if (!due) changed_.wait(held, [&] { return rung_; });
+        else if (const auto at = now(); at < *due) changed_.wait_for(held, std::chrono::nanoseconds{*due - at}, [&] { return rung_; });
+        rung_ = false;
+    }
+
+private:
+    std::mutex              mutex_;
+    std::condition_variable changed_;
+    bool                    rung_ { false };
+};
+
 class Conversation {
 public:
-    Conversation(std::shared_ptr<link::End> program, const Raise& raise, const Manner& manner) : end_{program}, manner_{manner}, inbox_{std::move(program), [this] { wake(); }} {
-        auto raised = raise([this] { wake(); });
+    Conversation(std::shared_ptr<link::End> program, const Raise& raise, const Manner& manner) : end_{program}, manner_{manner}, inbox_{std::move(program), wakes()} {
+        auto raised = raise(wakes());
         if (raised) stage_ = *std::move(raised);
         else why_ = raised.error();
+        if (auto* const readers = manner_.readers ? manner_.readers->state().get() : nullptr) {
+            const std::lock_guard held{readers->mutex};
+            readers->wake = wakes();
+        }
     }
+    ~Conversation() {
+        if (!manner_.readers) return;
+        auto& readers = *manner_.readers->state();
+        {
+            const std::lock_guard held{readers.mutex};
+            readers.wake = {}, readers.now = {}, readers.waits.clear();
+        }
+        if (readers.changed) readers.changed();
+    }
+    Conversation(const Conversation&) = delete;
+    Conversation& operator=(const Conversation&) = delete;
 
     Ended run() {
         if (!stage_) return refuse(why_);
@@ -112,6 +212,7 @@ public:
         std::vector<std::string> mine;
         for (const auto p : {part::surface, part::popup, part::picture, part::lock, part::grab, part::touch, part::pen}) mine.emplace_back(p);
         if (manner_.confined.empty()) mine.emplace_back(part::border);
+        if (manner_.readers) mine.emplace_back(part::subject);
         for (const auto& [theirs, ours] : {std::pair{display::part::text, part::text}, {display::part::exchange, part::clipboard}, {display::part::drop, part::drop}})
             if (does(theirs)) mine.emplace_back(ours);
         parts_ = link::Parts{std::move(mine), manner_.parts};
@@ -135,6 +236,7 @@ public:
                 handles.clear();
             }
             if (ended_) break;
+            any = brings() || any;
             if (!any && stage_->over()) return over(Ended::no_displays, "the displays are gone");
             if (!any && inbox_.over()) return Ended::program_gone;
             if (!any) rest();
@@ -146,12 +248,8 @@ public:
 private:
     // ── this side ───────────────────────────────────────────────────
 
-    void wake() {
-        {
-            const std::lock_guard held{mutex_};
-            woken_ = true;
-        }
-        changed_.notify_all();
+    std::function<void()> wakes() const {
+        return [bell = bell_] { bell->ring(); };
     }
     // Until something has come, or what was put off is due.
     void rest() {
@@ -160,16 +258,43 @@ private:
         for (const auto& [n, s] : surfaces_)
             if (s.asked && !s.silent) by(*s.asked + kAnswers);
         for (const auto& [n, o] : own_) by(o.until);
-        std::unique_lock held{mutex_};
-        if (!due) changed_.wait(held, [&] { return woken_; });
-        else if (const auto at = now(); at < *due) changed_.wait_for(held, std::chrono::nanoseconds{*due - at}, [&] { return woken_; });
-        woken_ = false;
+        bell_->wait(due);
     }
     void overdue() {
         const auto at = now();
         for (auto& [n, s] : surfaces_)
             if (s.asked && !s.silent && at >= *s.asked + kAnswers) s.silent = true, dress(s);
         withdraw([&](const Own& o) { return at >= o.until; });
+    }
+
+    using Handles = std::vector<link::Held>;
+
+    // ── the program's subject (opensal §13) ─────────────────────────
+
+    void take(const Speaks& s, Handles&) {
+        if (!parts_.states(part::subject)) return;
+        if (s.protocol.size() > 256 || s.node.size() > 1024) throw Misfit{"what a program speaks has no such name"};
+        auto& readers = *manner_.readers->state();
+        {
+            const std::lock_guard held{readers.mutex};
+            if (s.protocol.empty()) readers.now = {};
+            else {
+                readers.now.protocol = s.protocol;
+                if (s.surface && !at(s.surface)) return;
+                if (s.surface || !s.node.empty()) readers.now.nodes[s.surface] = s.node;
+            }
+        }
+        if (readers.changed) readers.changed();
+    }
+    bool brings() {
+        if (!manner_.readers) return false;
+        std::vector<std::pair<Reader, link::Held>> waits;
+        {
+            const std::lock_guard held{manner_.readers->state()->mutex};
+            waits = std::exchange(manner_.readers->state()->waits, {});
+        }
+        for (const auto& [reader, end] : waits) say(reader, std::span(&end, 1));
+        return !waits.empty();
     }
 
     void say(const Message& message, std::span<const link::Held> handles = {}) {
@@ -207,8 +332,6 @@ private:
             std::visit([&](const auto& m) { take(m, received.handles); }, *message);
         } catch (const Misfit& misfit) { over(Ended::program_wrong, misfit.reason); }
     }
-
-    using Handles = std::vector<link::Held>;
 
     void sized(std::uint32_t width, std::uint32_t height, std::uint32_t most = kMostSide) {
         if (width == 0 || height == 0 || width > most || height > most) throw Misfit{std::format("nothing is {} by {}", width, height)};
@@ -793,6 +916,7 @@ private:
         if (const auto ask = std::exchange(asks_paste_, std::nullopt)) say(Give{ask->number, ask->type, false, 0});
     }
 
+    std::shared_ptr<Bell>                  bell_ { std::make_shared<Bell>() };
     std::shared_ptr<link::End>             end_;
     Manner                                 manner_;
     std::string                            why_;
@@ -814,9 +938,6 @@ private:
     std::optional<Ask>                     asks_paste_;
     std::map<std::uint32_t, Own>           own_;
     std::optional<Ended>                   ended_;
-    std::mutex                             mutex_;
-    std::condition_variable                changed_;
-    bool                                   woken_ { false };
     std::unique_ptr<Stage>                 stage_;                   // its threads, and the next one's, are gone before the rest
     link::Inbox                            inbox_;
 };

@@ -13,7 +13,7 @@ main = "src/main.cpp"
 [dependencies]
 osal.client      = { path = "../../modules/client" }
 osal.letters     = { path = "../../modules/letters" }
-openlifa.opensal = "0.8.0"
+openlifa.opensal = "0.8.1"
 
 [test]
 programs = "directory"

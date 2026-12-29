@@ -14,6 +14,10 @@ SAL-ACTS
 # or where the person says yes; a person leaves its whole screen by keys it does not hear of (5.3, 8.4)
 SAL-CONFINED
 
+# whoever may read what a program means is brought to it on a connection of their own; the program is told who, and the most they may
+# do; nobody is brought to one that has no subject, and the right ends with the connection (13)
+SAL-SUBJECT
+
 # a program that does not answer a person who closes its window can be ended by them (3.7)
 SAL-CLOSE
 

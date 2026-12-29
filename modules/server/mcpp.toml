@@ -11,7 +11,7 @@ kind = "lib"
 
 [dependencies]
 osal.letters     = { path = "../letters" }
-openlifa.opensal = "0.8.0"
+openlifa.opensal = "0.8.1"
 openlifa.openhal = "0.7.0"
 openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "6fcd6271e9f01c89707b04a9262df8fdba08cfae" }
 openhal.client   = { git = "https://github.com/luban-os/ohal.git", rev = "6fcd6271e9f01c89707b04a9262df8fdba08cfae" }

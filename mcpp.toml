@@ -35,8 +35,8 @@ osal.server      = { path = "modules/server" }
 osal.headless    = { path = "modules/headless" }
 osal.client      = { path = "modules/client" }
 osal.screen      = { path = "modules/screen" }
-openlifa.opensal = "0.8.0"
-openlifa.opensal-conformance = "0.8.0"
+openlifa.opensal = "0.8.1"
+openlifa.opensal-conformance = "0.8.1"
 openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "6fcd6271e9f01c89707b04a9262df8fdba08cfae" }
 openlifa.openhal = "0.7.0"
 openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "6fcd6271e9f01c89707b04a9262df8fdba08cfae", default-features = false }

@@ -82,6 +82,31 @@ UTest Vulkan__APersonMakesTheWindowLarger{"Vulkan.APersonMakesTheWindowLarger", 
     expect((seen && seen->width == 420 && seen->height == 210 && (seen->pixels[std::size_t{105} * 420 + 210] & kColours) != (seen->pixels[0] & kColours)));
 }};
 
+UTest Vulkan__AWindowThatIsThereGoesOnWithTheCards{"Vulkan.AWindowThatIsThereGoesOnWithTheCards", tag{"vulkan"}, clause{"SAL-VULKAN"}, [] {
+    Desk desk;
+    osal::client::Window       window{desk.to, opensal::surface::Open{.title = "a", .name = "a", .width = 200, .height = 100}};
+    const auto hears = [&] {
+        while (const auto message = desk.to->next()) window.hear(*message);
+        return std::cref(window);
+    };
+    expect(fatal(sooner([&] { return hears().get().ready(); })));
+    // A picture of the processor's first; the card's while nobody has said yet that it was seen.
+    const auto canvas = window.next();
+    expect(fatal(canvas.has_value()));
+    std::ranges::fill(canvas->bytes, std::byte{0x80});
+    window.show();
+    {
+        osal::vulkan::Window same{desk.to, window.number(), [&]() -> const osal::client::Window& { return hears().get(); }};
+        const auto triangle = drawn_in(same);
+        for (int i = 0; i < 6; ++i) expect(fatal(triangle->draw(0)));
+        expect(sooner([&] { return same.shown() >= 6; })) << same.shown();
+        const auto seen = desk.person.sees(window.number());
+        expect((seen && (seen->pixels[std::size_t{50} * 200 + 100] & kColours) != (seen->pixels[0] & kColours) && (seen->pixels[0] & kColours) != 0x808080));
+    }
+    hears();
+    expect(!window.gone() && desk.person.sees(window.number()).has_value()) << "it is there when the card draws no more";
+}};
+
 UTest Vulkan__NothingWaitsForAWindowThatIsGone{"Vulkan.NothingWaitsForAWindowThatIsGone", tag{"vulkan"}, clause{"SAL-VULKAN"}, [] {
     auto desk = std::make_unique<Desk>();
     osal::vulkan::Window window{desk->to, {.title = "a", .name = "a", .width = 64, .height = 64}};

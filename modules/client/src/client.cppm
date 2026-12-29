@@ -52,6 +52,10 @@ public:
     // The number is chosen here, unless one is said.
     Window(std::shared_ptr<Surfaces> of, surface::Open open);
     Window(std::shared_ptr<Surfaces> of, surface::Pop pop);
+    // The same surface, as it stands: for whoever draws its pictures from now on, in the place of the one it was opened by. It
+    // is told what is said of it apart, and does not shut it.
+    struct Same {};
+    Window(const Window& other, Same) : of_{other.of_}, number_{other.number_}, shuts_{false}, state_{other.state_}, gone_{other.gone_}, waits_{other.waits_}, frames_{other.frames_} {}
     ~Window();
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
@@ -84,6 +88,7 @@ private:
 
     std::shared_ptr<Surfaces>  of_;
     std::uint32_t              number_;
+    bool                       shuts_ { true };
     surface::State             state_;
     std::optional<std::string> gone_;
     std::array<One, 2>         two_;
@@ -154,7 +159,7 @@ std::optional<surface::Message> Surfaces::wait(std::chrono::nanoseconds most, st
 Window::Window(std::shared_ptr<Surfaces> of, surface::Open open) : of_{std::move(of)}, number_{open.surface ? open.surface : (open.surface = of_->number())} { of_->say(open); }
 Window::Window(std::shared_ptr<Surfaces> of, surface::Pop pop) : of_{std::move(of)}, number_{pop.surface ? pop.surface : (pop.surface = of_->number())} { of_->say(pop); }
 Window::~Window() {
-    if (!gone_) of_->say(surface::Shut{number_});
+    if (shuts_ && !gone_) of_->say(surface::Shut{number_});
 }
 
 bool Window::hear(const surface::Message& message) {
@@ -168,7 +173,9 @@ std::optional<Canvas> Window::next() {
     if (!ready()) return std::nullopt;
     auto&      one = two_[draws_];
     const auto width = state_.wide, height = state_.high, stride = width * 4;
-    const bool fresh = !one.memory || one.width != width || one.height != height;
+    // What this one lacks is what the last one changed, where that was a picture of this size.
+    const auto& before = two_[1 - draws_];
+    const bool  fresh = !one.memory || one.width != width || one.height != height || before.width != width || before.height != height;
     if (!one.memory || one.memory->bytes().size() < std::uint64_t{stride} * height) {
         auto memory = Memory::share(of_, std::uint64_t{stride} * height);
         if (!memory) return std::nullopt;
