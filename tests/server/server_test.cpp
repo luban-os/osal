@@ -83,6 +83,18 @@ UTest Server__ReadersAreBrought{"Server.ReadersAreBrought", tag{"server"}, claus
     }
     expect(sooner([&] { return readers->speaks().protocol.empty(); }) && !readers->bring("agent:ada", May::read).has_value());
 }};
+// Whoever has something to say takes the bell while the conversation lasts, and may ring it a moment after its end.
+UTest Server__ABellIsRungAfterTheEnd{"Server.ABellIsRungAfterTheEnd", tag{"server"}, clause{"SAL-CLOSE"}, [] {
+    std::function<void()> kept;
+    auto ends = link::End::pair();
+    expect(fatal(ends.has_value()));
+    const auto how = serve(std::move(ends->second), [&](std::function<void()> woken) -> std::expected<std::unique_ptr<Stage>, std::string> {
+        kept = std::move(woken);
+        return std::unexpected("nobody lends a display");
+    });
+    expect(fatal(how == Ended::no_displays && kept));
+    kept();
+}};
 UTest Server__WhatDoesNotFitEndsIt{"Server.WhatDoesNotFitEndsIt", tag{"server"}, clause{"SAL-UNTRUSTED"}, [] {
     held(opensal::conformance::check_untrusted([] { return std::make_unique<Desk>(); }));
 }};

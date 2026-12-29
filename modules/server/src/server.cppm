@@ -156,15 +156,40 @@ std::expected<std::shared_ptr<link::End>, std::string> Readers::bring(std::strin
 
 namespace {
 
+// Rung from any thread when there is something to hear. It is held by whoever rings it too: one who was about to when the
+// conversation ended rings it for nobody.
+class Bell {
+public:
+    void ring() {
+        {
+            const std::lock_guard held{mutex_};
+            rung_ = true;
+        }
+        changed_.notify_all();
+    }
+    // Until it is rung, or it is `due`.
+    void wait(std::optional<std::uint64_t> due) {
+        std::unique_lock held{mutex_};
+        if (!due) changed_.wait(held, [&] { return rung_; });
+        else if (const auto at = now(); at < *due) changed_.wait_for(held, std::chrono::nanoseconds{*due - at}, [&] { return rung_; });
+        rung_ = false;
+    }
+
+private:
+    std::mutex              mutex_;
+    std::condition_variable changed_;
+    bool                    rung_ { false };
+};
+
 class Conversation {
 public:
-    Conversation(std::shared_ptr<link::End> program, const Raise& raise, const Manner& manner) : end_{program}, manner_{manner}, inbox_{std::move(program), [this] { wake(); }} {
-        auto raised = raise([this] { wake(); });
+    Conversation(std::shared_ptr<link::End> program, const Raise& raise, const Manner& manner) : end_{program}, manner_{manner}, inbox_{std::move(program), wakes()} {
+        auto raised = raise(wakes());
         if (raised) stage_ = *std::move(raised);
         else why_ = raised.error();
         if (auto* const readers = manner_.readers ? manner_.readers->state().get() : nullptr) {
             const std::lock_guard held{readers->mutex};
-            readers->wake = [this] { wake(); };
+            readers->wake = wakes();
         }
     }
     ~Conversation() {
@@ -223,12 +248,8 @@ public:
 private:
     // ── this side ───────────────────────────────────────────────────
 
-    void wake() {
-        {
-            const std::lock_guard held{mutex_};
-            woken_ = true;
-        }
-        changed_.notify_all();
+    std::function<void()> wakes() const {
+        return [bell = bell_] { bell->ring(); };
     }
     // Until something has come, or what was put off is due.
     void rest() {
@@ -237,10 +258,7 @@ private:
         for (const auto& [n, s] : surfaces_)
             if (s.asked && !s.silent) by(*s.asked + kAnswers);
         for (const auto& [n, o] : own_) by(o.until);
-        std::unique_lock held{mutex_};
-        if (!due) changed_.wait(held, [&] { return woken_; });
-        else if (const auto at = now(); at < *due) changed_.wait_for(held, std::chrono::nanoseconds{*due - at}, [&] { return woken_; });
-        woken_ = false;
+        bell_->wait(due);
     }
     void overdue() {
         const auto at = now();
@@ -898,6 +916,7 @@ private:
         if (const auto ask = std::exchange(asks_paste_, std::nullopt)) say(Give{ask->number, ask->type, false, 0});
     }
 
+    std::shared_ptr<Bell>                  bell_ { std::make_shared<Bell>() };
     std::shared_ptr<link::End>             end_;
     Manner                                 manner_;
     std::string                            why_;
@@ -919,9 +938,6 @@ private:
     std::optional<Ask>                     asks_paste_;
     std::map<std::uint32_t, Own>           own_;
     std::optional<Ended>                   ended_;
-    std::mutex                             mutex_;
-    std::condition_variable                changed_;
-    bool                                   woken_ { false };
     std::unique_ptr<Stage>                 stage_;                   // its threads, and the next one's, are gone before the rest
     link::Inbox                            inbox_;
 };
