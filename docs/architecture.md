@@ -20,6 +20,14 @@ program outlives it. One that breaks breaks no other's windows.
 - **`headless` is a `Stage` in memory**, by ohal's displays of memory, with a person who is a program. Tests use it, and so does who uses
   a program by its windows without a screen: an agent.
 
+## Where a program is seen
+
+The state of its windows is `server`'s, and not the displays'. So a program can change its `Stage` while it runs, or have none
+(`Showing`): the next one is raised first, what a person had begun at the last one ends there, and the new one is given the memory, the
+windows and what was said of them, and the last picture. What is a place's stays with it: its clipboard, its devices, the acts of a person there.
+`Elsewhere.AThousandTimes` does so a thousand times between two places, with a key, a button or a frame on its way; one change
+takes less than a millisecond in memory.
+
 ## What a frame costs
 
 A program draws in memory it made, and says which memory. `server` hands its number on; ohal reads it. So no processor copies a

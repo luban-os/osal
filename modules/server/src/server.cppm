@@ -33,6 +33,27 @@ private:
     std::shared_ptr<State> state_;
 };
 
+// Where a person sees the program, which may be another place while it runs, or none (opensal §3.9). Whoever serves the program
+// makes one and gives it to `serve`; without one it is seen where it began, and ends with that place. Asked from any thread.
+class Showing {
+public:
+    // `lost`: the displays it was upon are gone of themselves, and why; it is upon none now. On the thread that serves.
+    explicit Showing(std::function<void(std::string_view why)> lost = {});
+    ~Showing();
+    // Upon these from now on. They are raised, on the thread that asks, before it leaves those it is upon: where they cannot be,
+    // nothing changes.
+    std::expected<void, std::string> upon(const Raise& raise);
+    // Upon none: the program goes on, and nobody sees it.
+    void upon_none();
+    bool is() const;                                  // upon some, or about to be
+
+    struct State;                                     // `serve` has it too
+    const std::shared_ptr<State>& state() const { return state_; }
+
+private:
+    std::shared_ptr<State> state_;
+};
+
 struct Manner {
     // The name of where the program runs, for one that is confined (opensal §5.3); empty for one that is not.
     std::string confined;
@@ -40,11 +61,13 @@ struct Manner {
     std::vector<std::string> parts;
     // Who reads the program's subject; none: nobody does, and the part is not there.
     std::shared_ptr<Readers> readers;
+    // Where it is seen, if that may change. The program is then told of every part, and `raise` may be none.
+    std::shared_ptr<Showing> showing;
 };
 
 enum class Ended : std::uint8_t { program_gone, program_wrong, person, no_displays };
 
-// Until one of the two is gone.
+// Until one of the two is gone; where the displays may change, until the program is.
 Ended serve(std::shared_ptr<link::End> program, const Raise& raise, const Manner& manner = {});
 
 // The display a surface lies on.
@@ -76,21 +99,38 @@ using provider::Gone;
 namespace {
 
 constexpr std::uint32_t kMostSide = 16384, kMostIcon = 1024;
+constexpr auto kAsks = dis::maximised | dis::whole_screen | dis::put_away;    // what a program may ask of these
+constexpr auto kOutside = static_cast<std::uint32_t>(-static_cast<std::int32_t>(opensal::fine(1)));    // of a surface, where a button that is let go presses nothing
 constexpr std::uint64_t kSecond = 1'000'000'000, kAnswers = 5 * kSecond, kNamed = 5 * kSecond, kAsksPaste = 15 * kSecond;
 constexpr std::string_view kLetsGo = "ctrl+alt+esc";
 
+// A picture that is laid again where the program comes to be shown.
+struct Picture {
+    std::uint32_t          width { 0 }, height { 0 }, hot_x { 0 }, hot_y { 0 };
+    std::vector<std::byte> pixels;
+};
+
 struct Surface {
     std::uint32_t              number { 0 }, of { 0 };
-    bool                       popup { false }, bordered { true };
+    bool                       modal { false }, popup { false }, bordered { true };
     std::string                title;
+    std::uint32_t              width { 0 }, height { 0 };           // logical, where it does not have all of the screen
+    bool                       out { true };                        // it has no display yet, or none any more
     display::Display           on;                                  // its display, as last told
     std::uint32_t              stands { 0 };                        // and its state's flags
     display::State             room;
     State                      told;
     std::optional<std::uint64_t> asked;                            // when a person closed it, until the program answers
     bool                       silent { false };                    // for longer than that takes
-    bool                       waits { false };                     // a frame is not shown yet
-    bool                       wants_text { false };
+    bool                       waits { false };                     // the program waits until its last frame is shown
+    bool                       laid { false }, again { false };     // one is with the display; and it is not the one that is waited for
+    std::optional<Frame>       last;                                // the last one of the size it has
+    std::uint64_t              frame { 0 };                         // the number of the one that is waited for
+    std::optional<Resize>      resize;                              // asked for while it was out
+    Typing                     typing;
+    bool                       composes { false }, named { false };
+    std::optional<Picture>     icon, pointer;
+    std::string                cursor;
     Limits                     limits;
     std::vector<std::uint32_t> areas;
     std::optional<std::uint32_t> pressed;                          // the area a button went down in, whose this side is
@@ -106,10 +146,23 @@ struct Device {
     input::Capabilities      can;
     std::int32_t             x { 0 }, y { 0 };
     bool                     arrives { false };                     // it came to a display, and where is not known yet
+    std::uint32_t            over { 0 };                            // the surface that was told that it came,
+    std::set<std::uint32_t>  pressed;                               // and of these buttons
     std::map<std::int32_t, Contact> fingers;
     std::int32_t             slot { 0 }, pressure { 0 }, tilt_x { 0 }, tilt_y { 0 };
     std::uint32_t            pen { 0 };
     bool                     near { false };
+};
+
+// What there is to have, of the clipboard or of what a person drags. The number is this side's: two places may give the same one.
+struct There {
+    std::uint64_t            number { 0 }, theirs { 0 };
+    std::vector<std::string> types;
+};
+// Of what the program asked for, and has not been given.
+struct Awaited {
+    std::uint64_t number { 0 }, theirs { 0 };
+    std::string   type;
 };
 
 // A display of this side's own, which lies upon one of the program's. Its number is beyond those a program may use.
@@ -120,6 +173,31 @@ struct Own {
     std::uint64_t                 until { 0 };
     std::shared_ptr<link::Shared> memory;
     std::uint32_t                 memory_number { 0 };
+};
+
+// Rung from any thread when there is something to hear. It is held by whoever rings it too: one who was about to when the
+// conversation ended rings it for nobody.
+class Bell {
+public:
+    void ring() {
+        {
+            const std::lock_guard held{mutex_};
+            rung_ = true;
+        }
+        changed_.notify_all();
+    }
+    // Until it is rung, or it is `due`.
+    void wait(std::optional<std::uint64_t> due) {
+        std::unique_lock held{mutex_};
+        if (!due) changed_.wait(held, [&] { return rung_; });
+        else if (const auto at = now(); at < *due) changed_.wait_for(held, std::chrono::nanoseconds{*due - at}, [&] { return rung_; });
+        rung_ = false;
+    }
+
+private:
+    std::mutex              mutex_;
+    std::condition_variable changed_;
+    bool                    rung_ { false };
 };
 
 }  // namespace
@@ -154,45 +232,76 @@ std::expected<std::shared_ptr<link::End>, std::string> Readers::bring(std::strin
     return end;
 }
 
+struct Showing::State {
+    mutable std::mutex                           mutex;
+    std::function<void(std::string_view)>        lost;
+    std::shared_ptr<Bell>                        bell { std::make_shared<Bell>() };
+    std::uint64_t                                unit { link::Shared::unit() };    // what the program was told
+    bool                                         is { false }, over { false };
+    std::optional<std::unique_ptr<Stage>>        next;                             // none: none
+};
+Showing::Showing(std::function<void(std::string_view)> lost) : state_{std::make_shared<State>()} { state_->lost = std::move(lost); }
+Showing::~Showing() = default;
+bool Showing::is() const {
+    const std::lock_guard held{state_->mutex};
+    return state_->is;
+}
+
 namespace {
 
-// Rung from any thread when there is something to hear. It is held by whoever rings it too: one who was about to when the
-// conversation ended rings it for nobody.
-class Bell {
-public:
-    void ring() {
-        {
-            const std::lock_guard held{mutex_};
-            rung_ = true;
-        }
-        changed_.notify_all();
-    }
-    // Until it is rung, or it is `due`.
-    void wait(std::optional<std::uint64_t> due) {
-        std::unique_lock held{mutex_};
-        if (!due) changed_.wait(held, [&] { return rung_; });
-        else if (const auto at = now(); at < *due) changed_.wait_for(held, std::chrono::nanoseconds{*due - at}, [&] { return rung_; });
-        rung_ = false;
-    }
+std::expected<std::unique_ptr<Stage>, std::string> raised(const Raise& raise, const std::shared_ptr<Bell>& bell) {
+    if (!raise) return std::unexpected("there is no display");
+    auto       stage = raise([bell] { bell->ring(); });
+    const auto lends = [&](std::string_view part) { return std::ranges::contains((*stage)->parts(), part); };
+    if (stage && (!lends(display::part::hosted) || !lends(input::part::input))) return std::unexpected("nobody lends a display here: the provider has none to be asked for, or no input");
+    return stage;
+}
 
-private:
-    std::mutex              mutex_;
-    std::condition_variable changed_;
-    bool                    rung_ { false };
-};
+}  // namespace
+
+std::expected<void, std::string> Showing::upon(const Raise& raise) {
+    auto stage = raised(raise, state_->bell);
+    if (!stage) return std::unexpected(std::move(stage.error()));
+    std::optional<std::unique_ptr<Stage>> before;    // that nobody was ever shown upon; it goes without the lock
+    {
+        const std::lock_guard held{state_->mutex};
+        if (state_->over) return std::unexpected("the program is gone");
+        if (state_->unit % (*stage)->memory_unit() != 0) return std::unexpected("its memory is in smaller pieces than these displays take");
+        before = std::exchange(state_->next, *std::move(stage)), state_->is = true;
+    }
+    state_->bell->ring();
+    return {};
+}
+void Showing::upon_none() {
+    std::optional<std::unique_ptr<Stage>> before;
+    {
+        const std::lock_guard held{state_->mutex};
+        before = std::exchange(state_->next, std::unique_ptr<Stage>{}), state_->is = false;
+    }
+    state_->bell->ring();
+}
+
+namespace {
 
 class Conversation {
 public:
-    Conversation(std::shared_ptr<link::End> program, const Raise& raise, const Manner& manner) : end_{program}, manner_{manner}, inbox_{std::move(program), wakes()} {
-        auto raised = raise(wakes());
-        if (raised) stage_ = *std::move(raised);
-        else why_ = raised.error();
+    Conversation(std::shared_ptr<link::End> program, const Raise& raise, const Manner& manner)
+        : bell_{manner.showing ? manner.showing->state()->bell : std::make_shared<Bell>()}, end_{program}, manner_{manner}, inbox_{std::move(program), wakes()} {
+        auto stage = raised(raise, bell_);
+        if (stage) stage_ = *std::move(stage);
+        else why_ = stage.error();
         if (auto* const readers = manner_.readers ? manner_.readers->state().get() : nullptr) {
             const std::lock_guard held{readers->mutex};
             readers->wake = wakes();
         }
     }
     ~Conversation() {
+        if (manner_.showing) {
+            auto&                                 showing = *manner_.showing->state();
+            std::optional<std::unique_ptr<Stage>> next;
+            const std::lock_guard                 held{showing.mutex};
+            next = std::exchange(showing.next, std::nullopt), showing.is = false, showing.over = true;
+        }
         if (!manner_.readers) return;
         auto& readers = *manner_.readers->state();
         {
@@ -205,19 +314,24 @@ public:
     Conversation& operator=(const Conversation&) = delete;
 
     Ended run() {
-        if (!stage_) return refuse(why_);
-        const auto has = stage_->parts();
-        const auto does = [&](std::string_view what) { return std::ranges::contains(has, what); };
-        if (!does(display::part::hosted) || !does(input::part::input)) return refuse("nobody lends a display here: the provider has none to be asked for, or no input");
+        if (!stage_ && !manner_.showing) return refuse(why_);
+        // Where the displays may change, the program has every part, and those that a place lacks are used by nobody there.
+        const auto has = [&](std::string_view what) { return manner_.showing || std::ranges::contains(stage_->parts(), what); };
         std::vector<std::string> mine;
         for (const auto p : {part::surface, part::popup, part::picture, part::lock, part::grab, part::touch, part::pen}) mine.emplace_back(p);
         if (manner_.confined.empty()) mine.emplace_back(part::border);
         if (manner_.readers) mine.emplace_back(part::subject);
         for (const auto& [theirs, ours] : {std::pair{display::part::text, part::text}, {display::part::exchange, part::clipboard}, {display::part::drop, part::drop}})
-            if (does(theirs)) mine.emplace_back(ours);
+            if (has(theirs)) mine.emplace_back(ours);
         parts_ = link::Parts{std::move(mine), manner_.parts};
         auto hello = link::hello({opensal::kInterface}, parts_);
-        hello.memory_unit = stage_->memory_unit();
+        if (stage_) hello.memory_unit = std::max(hello.memory_unit, stage_->memory_unit()), writes_ = std::ranges::contains(stage_->parts(), display::part::text);
+        if (manner_.showing) {
+            auto&                 showing = *manner_.showing->state();
+            const std::lock_guard held{showing.mutex};
+            showing.unit = hello.memory_unit;
+            if (!showing.next) showing.is = stage_ != nullptr;
+        }
         say(std::move(hello));
         while (!ended_) {
             bool any = false;
@@ -228,7 +342,7 @@ public:
                 hear(*received);
             }
             std::vector<link::Held> handles;
-            while (!ended_) {
+            while (!ended_ && stage_ && !lost_) {
                 auto message = stage_->hear(handles);
                 if (!message) break;
                 any = true;
@@ -237,7 +351,12 @@ public:
             }
             if (ended_) break;
             any = brings() || any;
-            if (!any && stage_->over()) return over(Ended::no_displays, "the displays are gone");
+            if (!any && stage_ && stage_->over()) lost_ = "the displays are gone";
+            if (lost_) {
+                if (!manner_.showing) return over(Ended::no_displays, *lost_);
+                loses(*std::exchange(lost_, std::nullopt)), any = true;
+            }
+            any = goes_elsewhere() || any;
             if (!any && inbox_.over()) return Ended::program_gone;
             if (!any) rest();
             overdue();
@@ -268,6 +387,140 @@ private:
     }
 
     using Handles = std::vector<link::Held>;
+
+    // ── where the program is shown (opensal §3.9) ───────────────────
+
+    void loses(std::string_view why) {
+        auto& showing = *manner_.showing->state();
+        {
+            const std::lock_guard held{showing.mutex};
+            if (!showing.next) showing.is = false;
+        }
+        leaves();
+        if (showing.lost) showing.lost(why);
+    }
+    bool goes_elsewhere() {
+        if (!manner_.showing) return false;
+        std::optional<std::unique_ptr<Stage>> next;
+        {
+            const std::lock_guard held{manner_.showing->state()->mutex};
+            next = std::exchange(manner_.showing->state()->next, std::nullopt);
+        }
+        if (!next) return false;
+        leaves();
+        stage_ = *std::move(next);
+        if (stage_) comes();
+        return true;
+    }
+    // What a person had begun ends, and what this side knows of the place with it.
+    void leaves() {
+        if (!stage_) return;
+        for (const auto& [code, number] : std::exchange(keys_down_, {})) {
+            const auto [symbol, held] = keyboard_.strikes(code, 0);
+            if (at(number)) say(Key{number, 0, now(), Press::up, code, symbol, held});
+        }
+        keyboard_ = {}, acts_.end(), swallowed_ = 0;
+        for (auto& [n, d] : devices_) lets_all_go(d);
+        devices_.clear();
+
+        std::vector<std::uint32_t> popups;
+        for (auto& [n, s] : surfaces_)
+            if (s.popup) popups.push_back(n);
+        for (const auto n : popups)
+            if (at(n)) goes(n, "the window it was beside is shown elsewhere", false);
+        for (auto& [n, s] : surfaces_) {
+            if (std::exchange(s.composes, false)) say(Text{n, false, {}, 0, 0});
+            if (!(s.stands & (dis::maximised | dis::whole_screen)) && s.there()) s.width = s.told.width, s.height = s.told.height;
+            s.out = true, s.laid = s.again = s.named = false, s.pressed.reset(), s.room = {};
+            // Its memory was forgotten while these displays had it: no other will show it, and who waits for that is told.
+            if (!s.last && std::exchange(s.waits, false)) say(Shown{n, s.frame, 0});
+            const auto flags = s.told.flags & ~(is::typed_to | is::seen | is::pointer_held | is::keys_held);
+            if (std::exchange(s.told.flags, flags) != flags && s.there()) say(s.told);
+        }
+        typed_to_ = pointed_ = 0;
+
+        no_paste();
+        for (const auto& a : std::exchange(awaited_, {})) say(Give{a.number, a.type, false, 0});
+        if (over_) say(Offer{.place = Place::over, .number = over_->number, .surface = over_on_});
+        over_.reset(), dropped_.reset(), asked_.clear(), mine_ = {};
+        clipboard_ = told_of_ ? There{.number = ++last_there_} : There{};    // what was told of is not there any more
+
+        own_.clear(), leaving_.clear();
+        stage_.reset();
+    }
+    void lets_all_go(Device& d) {
+        const auto when = now();
+        if (at(d.over)) {
+            for (const auto button : d.pressed) say(Pointer{d.over, 0, when, Does::lets_go, kOutside, kOutside, button, 0});
+            say(Pointer{d.over, 0, when, Does::leaves, kOutside, kOutside, 0, 0});
+        }
+        const auto* const s = upon(d.can.display);
+        if (!s || !s->there()) return;
+        const auto as_pointer_leaves = [&] {
+            say(Pointer{s->number, 0, when, Does::lets_go, kOutside, kOutside, ev::left, 0});
+            say(Pointer{s->number, 0, when, Does::leaves, kOutside, kOutside, 0, 0});
+        };
+        for (const auto& [slot, f] : d.fingers) {
+            if (!f.begun) continue;
+            if (parts_.states(part::touch)) say(Touch{s->number, 0, when, Does::leaves, static_cast<std::uint32_t>(slot), kOutside, kOutside, 0});
+            else if (slot == 0) as_pointer_leaves();
+        }
+        const bool tip = (d.pen & pen::touches) != 0;
+        if (d.near && parts_.states(part::pen)) {
+            if (tip) say(Pen{s->number, 0, when, Does::lets_go, kOutside, kOutside, 0, 0, 0, d.pen & ~pen::touches});
+            say(Pen{s->number, 0, when, Does::leaves, kOutside, kOutside, 0, 0, 0, d.pen & ~pen::touches});
+        } else if (d.near && tip) as_pointer_leaves();
+    }
+    // The new displays know nothing yet: they are given the memory, and asked for the windows, each after the one it is of.
+    void comes() {
+        writes_ = std::ranges::contains(stage_->parts(), display::part::text);
+        for (const auto& [theirs, ours] : memory_numbers_) {
+            const auto memory = memories_.at(theirs);
+            lay(provider::Memory{ours, memory->size()}, std::span(&memory->file(), 1));
+        }
+        const auto opens = [&](this const auto& self, std::uint32_t of) -> void {
+            for (const auto& [n, s] : surfaces_)
+                if (s.of == of) open(s), self(n);
+        };
+        opens(0);
+    }
+    void open(const Surface& s) {
+        lay(display::Open{.display = display_of(s.number), .title = titled(s), .width = s.width, .height = s.height, .framed = s.bordered,
+                          .as = !s.of ? display::As::window : s.modal ? display::As::modal : display::As::dialog, .of = s.of ? display_of(s.of) : 0});
+    }
+    // A surface has its display at the other place: it is given all that it had.
+    void settles(Surface& s) {
+        auto set = as_it_stands(s);
+        if (const auto resize = std::exchange(s.resize, std::nullopt)) set.width = std::min(pixels(s, resize->width), kMostSide), set.height = std::min(pixels(s, resize->height), kMostSide);
+        with_picture(s.icon, [&](std::uint32_t memory) {
+            if (memory) set.icon = memory, set.icon_side = s.icon->width;
+            lay(set);
+        });
+        if (!s.areas.empty()) lay_areas(s);
+        if (s.typing.wanted) lay_typing(s);
+        with_picture(s.pointer, [&](std::uint32_t memory) {
+            if (memory) lay(display::Pointer{.display = display_of(s.number), .memory = memory, .width = s.pointer->width, .height = s.pointer->height, .hot_x = s.pointer->hot_x, .hot_y = s.pointer->hot_y});
+            else if (!s.cursor.empty()) lay(display::Pointer{.display = display_of(s.number), .name = s.cursor == "none" ? "" : s.cursor});
+        });
+    }
+    // A picture that was kept, in memory of this side's own for as long as it is spoken of; 0 where there is none.
+    void with_picture(const std::optional<Picture>& picture, const std::function<void(std::uint32_t)>& does) {
+        const auto unit = std::max(stage_ ? stage_->memory_unit() : 0, link::Shared::unit());
+        const auto memory = picture ? link::Shared::make((picture->pixels.size() + unit - 1) / unit * unit) : std::unexpected(std::string{});
+        if (!memory) return does(0);
+        std::ranges::copy(picture->pixels, (*memory)->bytes().begin());
+        const auto number = ++last_memory_;
+        lay(provider::Memory{number, (*memory)->size()}, std::span(&(*memory)->file(), 1));
+        does(number);
+        lay(provider::Forget{number});
+    }
+    // What a program shows once, and may paint over afterwards; kept where the displays may change.
+    std::optional<Picture> kept(std::uint32_t memory, std::uint64_t offset, std::uint32_t width, std::uint32_t height, std::uint32_t hot_x = 0, std::uint32_t hot_y = 0) const {
+        if (!manner_.showing) return std::nullopt;
+        Picture p{width, height, hot_x, hot_y, std::vector<std::byte>(std::size_t{width} * height * 4)};
+        if (!memories_.at(memory)->read(offset, p.pixels)) throw Misfit{"a memory is shorter than was said"};
+        return p;
+    }
 
     // ── the program's subject (opensal §13) ─────────────────────────
 
@@ -308,7 +561,9 @@ private:
         end_->send(encode(provider::Refused{{std::move(reason)}}));
         return Ended::no_displays;
     }
-    void lay(const display::Message& message, std::span<const link::Held> handles = {}) { stage_->say(message, handles); }
+    void lay(const display::Message& message, std::span<const link::Held> handles = {}) {
+        if (stage_) stage_->say(message, handles);
+    }
 
     Surface* at(std::uint32_t number) {
         const auto found = surfaces_.find(number);
@@ -349,10 +604,13 @@ private:
         if (!comes(o.surface, o.width, o.height)) return;
         const auto* other = o.of ? at(o.of) : nullptr;
         if (o.of && (!other || other->popup)) return say(Gone{o.surface, "the window it is a dialog of is not there"});
-        Surface s{.number = o.surface, .of = o.of, .bordered = o.bordered || !parts_.states(part::border), .title = o.title};
-        lay(display::Open{.display = display_of(o.surface), .title = titled(s), .width = o.width, .height = o.height, .framed = s.bordered,
-                          .as = !o.of ? display::As::window : o.modal ? display::As::modal : display::As::dialog, .of = o.of ? display_of(o.of) : 0});
-        surfaces_.emplace(o.surface, std::move(s));
+        auto& s = surfaces_.emplace(o.surface, Surface{.number = o.surface, .of = o.of, .modal = o.modal, .bordered = o.bordered || !parts_.states(part::border), .title = o.title,
+                                                       .width = o.width, .height = o.height}).first->second;
+        if (stage_) return open(s);
+        // Nobody sees it, and it has the size it asked for.
+        s.told = {.surface = s.number, .size = 1, .width = s.width, .height = s.height, .wide = std::min(pixels(s, s.width), kMostSide), .high = std::min(pixels(s, s.height), kMostSide),
+                  .density = s.on.density, .flags = s.bordered ? is::bordered : 0u};
+        say(s.told);
     }
 
     void take(const Pop& p, Handles&) {
@@ -396,19 +654,23 @@ private:
         for (const auto n : with) goes(n, "what it was of has gone", false);
         withdraw([&](const Own& o) { return o.of == number; });
         surfaces_.erase(number);
-        if (!gone) ++leaving_[display_of(number)];
+        if (!gone && stage_) ++leaving_[display_of(number)];
         if (typed_to_ == number) typed_to_ = 0;
         if (pointed_ == number) pointed_ = 0;
         if (!why.empty()) say(Gone{number, std::string(why)});
     }
 
     void take(const provider::Memory& m, Handles& handles) {
-        memories_.take(m, handles, link::Memories::Use::hands_on);
+        // Its file is kept where the displays may change, for those that come.
+        if (manner_.showing) memories_.keep(m, handles);
+        else memories_.take(m, handles, link::Memories::Use::hands_on);
         const auto number = memory_numbers_[m.memory] = ++last_memory_;
-        lay(provider::Memory{number, m.bytes}, handles);
+        lay(provider::Memory{number, m.bytes}, manner_.showing ? std::span(&memories_.at(m.memory)->file(), 1) : std::span<const link::Held>(handles));
     }
     void take(const provider::Forget& f, Handles&) {
         memories_.forget(f);
+        for (auto& [n, s] : surfaces_)
+            if (s.last && s.last->memory == f.memory) lets_go_of_last(s);
         lay(provider::Forget{memory_numbers_.extract(f.memory).mapped()});
     }
     // The number the displays know the memory of a picture by, which lies within it.
@@ -418,15 +680,25 @@ private:
     }
 
     void take(const Frame& f, Handles&) {
-        const auto memory = picture(f.memory, f.offset, f.stride, f.width, f.height);
+        picture(f.memory, f.offset, f.stride, f.width, f.height);
         if (f.changed.size() % 4 != 0) throw Misfit{"what changed is not told in rectangles"};
         auto* const s = at(f.surface);
         if (!s) return;
         if (s->waits) throw Misfit{std::format("a frame of surface {} came before the last one was shown", f.surface)};
         // It was drawn for another size than the surface has by now (opensal §3.2).
         if (f.size != s->told.size || f.width != s->told.wide || f.height != s->told.high) return say(Shown{f.surface, f.number, 0});
-        s->waits = true;
-        lay(display::Frame{display_of(f.surface), f.number, memory, f.offset, f.stride, f.width, f.height, f.changed});
+        s->waits = true, s->last = f, s->frame = f.number;
+        if (!s->out && !s->laid) show(*s, f.changed);
+    }
+    void show(Surface& s, std::vector<std::uint32_t> changed) {
+        const auto& f = *s.last;
+        s.laid = true, s.again = !s.waits;
+        lay(display::Frame{display_of(f.surface), f.number, picture(f.memory, f.offset, f.stride, f.width, f.height), f.offset, f.stride, f.width, f.height, std::move(changed)});
+    }
+    // It cannot be shown any more, and who waits for that is told.
+    void lets_go_of_last(Surface& s) {
+        const auto last = std::exchange(s.last, std::nullopt);
+        if (last && s.waits && (!s.laid || s.again)) s.waits = false, say(Shown{s.number, last->number, 0});
     }
 
     void take(const Title& t, Handles&) {
@@ -436,6 +708,8 @@ private:
         std::uint32_t memory = 0;
         if (i.memory) sized(i.side, i.side, kMostIcon), memory = picture(i.memory, i.offset, i.side * 4, i.side, i.side);
         if (auto* const s = at(i.surface); s && !s->popup && memory) {
+            s->icon = kept(i.memory, i.offset, i.side, i.side);
+            if (s->out && s->there()) return;
             auto set = as_it_stands(*s);
             set.icon = memory, set.icon_offset = i.offset, set.icon_side = i.side;
             lay(set);
@@ -449,6 +723,7 @@ private:
     void take(const Resize& r, Handles&) {
         sized(r.width, r.height);
         if (auto* const s = at(r.surface)) {
+            if (s->out && s->there()) return void(s->resize = r);    // it is asked for where the surface comes to be shown
             auto set = as_it_stands(*s);
             set.width = std::min(pixels(*s, r.width), kMostSide), set.height = std::min(pixels(*s, r.height), kMostSide);
             lay(set);
@@ -459,9 +734,9 @@ private:
         if (!s || s->popup || ((b.as == As::whole_screen || b.as == As::before_others) && !acts_.counts(b.act, now()))) return;
         become(*s, b.as);
     }
-    void become(const Surface& s, As as) {
+    void become(Surface& s, As as) {
         auto set = as_it_stands(s);
-        constexpr std::uint32_t kNone = ~(dis::maximised | dis::whole_screen | dis::put_away);
+        constexpr std::uint32_t kNone = ~kAsks;
         switch (as) {
             case As::placed:        set.flags &= kNone; break;
             case As::maximised:     set.flags = (set.flags & kNone) | dis::maximised; break;
@@ -469,6 +744,7 @@ private:
             case As::put_away:      set.flags |= dis::put_away; break;
             case As::before_others: set.flags = (set.flags & ~dis::put_away) | dis::before_others; break;
         }
+        if (s.out) s.stands = set.flags & kAsks;
         lay(set);
     }
 
@@ -481,7 +757,7 @@ private:
     display::Set as_it_stands(const Surface& s) const {
         const auto& l = s.limits;
         const auto  side = [&](std::uint32_t v) { return std::min(pixels(s, v), kMostSide); };
-        return {.display = display_of(s.number), .title = titled(s), .flags = s.stands & (dis::maximised | dis::whole_screen | dis::put_away),
+        return {.display = display_of(s.number), .title = titled(s), .flags = s.stands & kAsks,
                 .least_width = side(l.least_width), .least_height = side(l.least_height), .most_width = side(l.most_width), .most_height = side(l.most_height)};
     }
     void dress(const Surface& s) {
@@ -512,13 +788,18 @@ private:
 
     void take(const Cursor& c, Handles&) {
         display::Pointer p{.display = display_of(c.surface)};
+        auto* const s = at(c.surface);
+        std::optional<Picture> own;
         if (c.memory) {
             sized(c.width, c.height, opensal::kMostCursor);
             if (c.hot_x >= c.width || c.hot_y >= c.height) throw Misfit{"a pointer points within itself"};
             p.memory = picture(c.memory, c.offset, c.width * 4, c.width, c.height);
             p.offset = c.offset, p.width = c.width, p.height = c.height, p.hot_x = c.hot_x, p.hot_y = c.hot_y;
+            if (s) own = kept(c.memory, c.offset, c.width, c.height, c.hot_x, c.hot_y);
         } else if (const auto name = opensal::cursor_named(c.name.empty() ? "none" : c.name); name != "none") p.name = name;
-        if (at(c.surface) && (!c.memory || parts_.states(part::picture))) lay(p);
+        if (!s || (c.memory && !parts_.states(part::picture))) return;
+        s->pointer = std::move(own), s->cursor = c.memory ? "" : p.name.empty() ? "none" : p.name;
+        lay(p);
     }
 
     void take(const Hold& h, Handles&) {
@@ -540,8 +821,13 @@ private:
     void take(const Typing& t, Handles&) {
         auto* const s = at(t.surface);
         if (!s || !parts_.states(part::text)) return;
-        s->wants_text = t.wanted;
-        lay(display::Typing{display_of(t.surface), t.wanted, place(*s, t.x), place(*s, t.y), pixels(*s, t.width), pixels(*s, t.height), static_cast<display::Purpose>(t.purpose)});
+        s->typing = t;
+        if (!t.wanted) s->composes = false;
+        lay_typing(*s);
+    }
+    void lay_typing(const Surface& s) {
+        const auto& t = s.typing;
+        lay(display::Typing{display_of(s.number), t.wanted, place(s, t.x), place(s, t.y), pixels(s, t.width), pixels(s, t.height), static_cast<display::Purpose>(t.purpose)});
     }
 
     // ── what passes between programs ────────────────────────────────
@@ -555,17 +841,21 @@ private:
         lay(display::Offer{.place = display::Place::clipboard, .number = o.number, .types = mine_.types});
     }
     void take(const Ask& a, Handles&) {
-        const bool dropped = dropped_ && dropped_->number == a.number && std::ranges::contains(dropped_->types, a.type);
-        const bool copied = parts_.states(part::clipboard) && clipboard_.number == a.number && std::ranges::contains(clipboard_.types, a.type);
-        if (dropped) return lay(display::Ask{a.number, a.type});
+        const auto has = [&](const There& there) { return there.number == a.number && std::ranges::contains(there.types, a.type); };
+        const bool copied = parts_.states(part::clipboard) && has(clipboard_);
+        if (dropped_ && has(*dropped_)) return fetch(*dropped_, a.type);
         if (!copied || !acts_.counts(a.act, now())) return say(Give{a.number, a.type, false, 0});
-        if (manner_.confined.empty() || acts_.pastes(a.act)) return lay(display::Ask{a.number, a.type});
+        if (manner_.confined.empty() || acts_.pastes(a.act)) return fetch(clipboard_, a.type);
         // It pastes by a way of its own: the person is shown the button that does it.
         withdraw([](const Own& o) { return o.pastes; });
         const auto* const s = at(pointed_ ? pointed_ : typed_to_);
         if (!s) return say(Give{a.number, a.type, false, 0});
         asks_paste_ = a;
         show_own(*s, paste_button(scale_of(*s)), last_x_, last_y_, true);
+    }
+    void fetch(const There& there, const std::string& type) {
+        awaited_.push_back({there.number, there.theirs, type});
+        lay(display::Ask{there.theirs, type});
     }
     void take(const Give& g, Handles& handles) {
         const auto asked = std::ranges::find(asked_, std::pair{g.number, g.type});
@@ -585,18 +875,21 @@ private:
         auto* const s = upon(d.display);
         if (!s) return;
         const auto mode = display::Mode::of(d.mode);
-        const bool first = !s->there(), other = first || s->told.wide != mode.width || s->told.high != mode.height || s->told.density != d.density;
-        const bool denser = !first && s->on.density != d.density;
+        const bool first = !s->there(), denser = !first && s->on.density != d.density, comes = std::exchange(s->out, false) && !first;
+        const bool other = first || s->told.wide != mode.width || s->told.high != mode.height || s->told.density != d.density || (comes && !s->last);
         s->on = d;
+        if (comes) settles(*s);
+        if (comes && !other && s->last) show(*s, {});
         if (!other && s->told.refresh == mode.refresh) return;
         s->told.surface = s->number, s->told.density = d.density, s->told.refresh = mode.refresh;
         if (other) ++s->told.size;
         s->told.wide = mode.width, s->told.high = mode.height;
         s->told.width = opensal::logical_of(mode.width, d.density), s->told.height = opensal::logical_of(mode.height, d.density);
         if (first) s->told.flags = s->bordered ? is::bordered : 0;
-        if (denser) dress(*s);
-        if (denser && !s->areas.empty()) lay_areas(*s);
+        if (denser && !comes) dress(*s);
+        if (denser && !comes && !s->areas.empty()) lay_areas(*s);
         say(s->told);
+        if (other) lets_go_of_last(*s);
     }
 
     void on(const display::State& state, Handles&) {
@@ -615,7 +908,9 @@ private:
         }
         if (std::exchange(s->told.flags, flags) != flags && s->there()) say(s->told);
         if (state.flags & ~before & dis::typed_to) offer_clipboard();
-        if (state.flags & ~before & dis::whole_screen && !manner_.confined.empty()) {
+        if (!(state.flags & (dis::maximised | dis::whole_screen)) && s->there()) s->width = s->told.width, s->height = s->told.height;
+        if (!(state.flags & dis::whole_screen)) s->named = false;
+        else if (!std::exchange(s->named, true) && !manner_.confined.empty()) {
             auto       sign = words(std::format("{}   {}", manner_.confined, kLetsGo), scale_of(*s));
             const auto x = (static_cast<double>(s->told.wide) - sign.width) / 2 * opensal::kDensity / s->on.density;
             show_own(*s, std::move(sign), std::max(0., x), 16, false);
@@ -640,7 +935,11 @@ private:
 
     void on(const display::Shown& shown, Handles&) {
         auto* const s = upon(shown.display);
-        if (s && std::exchange(s->waits, false)) say(Shown{s->number, shown.number, shown.when});
+        if (!s) return;
+        s->laid = false;
+        if (!std::exchange(s->again, false)) {
+            if (std::exchange(s->waits, false)) say(Shown{s->number, shown.number, shown.when});
+        } else if (s->waits && s->last) show(*s, s->last->changed);
     }
 
     void on(const display::Asked& asked, Handles&) {
@@ -654,21 +953,25 @@ private:
     }
 
     void on(const display::Text& t, Handles&) {
-        const auto* const s = upon(t.display);
-        if (s && s->wants_text) say(Text{s->number, t.typed, t.text, t.begin, t.end});
+        auto* const s = upon(t.display);
+        if (s && s->typing.wanted) s->composes = !t.typed && !t.text.empty(), say(Text{s->number, t.typed, t.text, t.begin, t.end});
     }
     void on(const input::Layout& layout, Handles&) { keyboard_.hear(layout); }
     void on(const display::Looks& looks, Handles&) { say(Looks{static_cast<Known>(looks.dark), static_cast<Known>(looks.still), 0}); }
 
     void on(const display::Offer& o, Handles&) {
         if (o.place == display::Place::clipboard) {
-            clipboard_ = o;
+            clipboard_ = {++last_there_, o.number, o.types};
             return offer_clipboard();
         }
         const auto* const s = upon(o.display);
         if (!s || !parts_.states(part::drop)) return;
-        if (o.dropped) dropped_ = o;
-        say(Offer{.place = Place::over, .number = o.number, .surface = s->number, .x = fine(*s, o.x), .y = fine(*s, o.y), .dropped = o.dropped, .types = o.types});
+        // One number for as long as it is dragged.
+        const There there{over_ && over_->theirs == o.number ? over_->number : ++last_there_, o.number, o.types};
+        over_ = there, over_on_ = s->number;
+        if (o.dropped) dropped_ = there;
+        if (o.dropped || o.types.empty()) over_.reset();
+        say(Offer{.place = Place::over, .number = there.number, .surface = s->number, .x = fine(*s, o.x), .y = fine(*s, o.y), .dropped = o.dropped, .types = o.types});
     }
     // To a program that is typed to, once for each it has not been told of.
     void offer_clipboard() {
@@ -681,11 +984,23 @@ private:
         asked_.emplace_back(a.number, a.type);
         say(Ask{a.number, a.type, 0});
     }
-    void on(const display::Give& g, Handles& handles) { say(Give{g.number, g.type, g.there, g.bytes}, handles); }
-    void on(const display::Files& f, Handles& handles) { say(Files{f.number, f.names, f.more}, handles); }
+    // Whose question an answer is of; none where nobody asked it. `more`: it is not all of the answer.
+    std::optional<std::uint64_t> answers(std::uint64_t theirs, std::string_view type, bool more = false) {
+        const auto awaited = std::ranges::find_if(awaited_, [&](const Awaited& a) { return a.theirs == theirs && a.type == type; });
+        if (awaited == awaited_.end()) return std::nullopt;
+        const auto number = awaited->number;
+        if (!more) awaited_.erase(awaited);
+        return number;
+    }
+    void on(const display::Give& g, Handles& handles) {
+        if (const auto number = answers(g.number, g.type)) say(Give{*number, g.type, g.there, g.bytes}, handles);
+    }
+    void on(const display::Files& f, Handles& handles) {
+        if (const auto number = answers(f.number, kFiles, f.more)) say(Files{*number, f.names, f.more}, handles);
+    }
 
     template <class M> void on(const M&, Handles&) {}    // of what no surface is about
-    void on(const provider::Ended& e, Handles&) { over(Ended::no_displays, std::format("the displays are gone: {}", e.reason)); }
+    void on(const provider::Ended& e, Handles&) { lost_ = std::format("the displays are gone: {}", e.reason); }
 
     // ── what a person does ──────────────────────────────────────────
 
@@ -724,7 +1039,11 @@ private:
             }
             if (!s) continue;
             const auto act = e.value == 2 ? 0 : acts_.given(s->number, e.code, e.value == 1, keys::pastes(symbol, held), now());
+            if (e.value) keys_down_[e.code] = s->number;
+            else keys_down_.erase(e.code);
             say(Key{s->number, act, when, static_cast<Press>(std::clamp(e.value, 0, 2)), e.code, symbol, held});
+            // Where there is no input method the keys write (opensal §3.9).
+            if (const auto c = writes_ || !e.value || !s->typing.wanted ? U'\0' : keys::written(symbol, held)) say(Text{s->number, true, keys::utf8(c), 0, 0});
         }
     }
     // The provider's own combination: what is held is let go, and a window that has all of the screen gives it back.
@@ -756,7 +1075,10 @@ private:
         if (own != own_.end()) {
             const bool pressed = std::ranges::any_of(events, [](const Event& e) { return e.type == ev::key && e.code == ev::left && e.value == 0; });
             if (!pressed || !own->second.pastes) return;
-            if (const auto ask = std::exchange(asks_paste_, std::nullopt)) lay(display::Ask{ask->number, ask->type});
+            if (const auto ask = std::exchange(asks_paste_, std::nullopt)) {
+                if (ask->number == clipboard_.number) fetch(clipboard_, ask->type);
+                else say(Give{ask->number, ask->type, false, 0});    // something else was copied meanwhile
+            }
             return withdraw([](const Own& o) { return o.pastes; });
         }
         if (!s || !s->there()) return;
@@ -764,7 +1086,7 @@ private:
         const auto fx = fine(*s, x), fy = fine(*s, y), held = keyboard_.modifiers();
         const auto tell = [&](Does does, std::uint32_t button = 0, std::uint64_t act = 0) { say(Pointer{s->number, act, when, does, fx, fy, button, held}); };
         const auto arrive = [&] {
-            if (std::exchange(d.arrives, false)) tell(Does::comes);
+            if (std::exchange(d.arrives, false)) d.over = s->number, tell(Does::comes);
         };
         last_x_ = opensal::logical(fx), last_y_ = opensal::logical(fy);
         const bool arrives = d.arrives;
@@ -774,11 +1096,13 @@ private:
             if (e.type != ev::key) continue;
             if (e.code == ev::here) {
                 if (e.value) d.arrives = true;
-                else if (!std::exchange(d.arrives, false)) tell(Does::leaves);
+                else if (!std::exchange(d.arrives, false)) d.over = 0, d.pressed.clear(), tell(Does::leaves);
             } else if (e.code >= ev::left && e.code <= ev::extra) {
                 arrive();
                 if (borders(*s, e.code, e.value != 0)) continue;
                 const auto act = acts_.given(s->number, e.code, e.value != 0, false, now());
+                if (e.value) d.pressed.insert(e.code);
+                else d.pressed.erase(e.code);
                 tell(e.value ? Does::presses : Does::lets_go, e.code, act);
             }
         }
@@ -916,7 +1240,7 @@ private:
         if (const auto ask = std::exchange(asks_paste_, std::nullopt)) say(Give{ask->number, ask->type, false, 0});
     }
 
-    std::shared_ptr<Bell>                  bell_ { std::make_shared<Bell>() };
+    std::shared_ptr<Bell>                  bell_;
     std::shared_ptr<link::End>             end_;
     Manner                                 manner_;
     std::string                            why_;
@@ -931,12 +1255,17 @@ private:
     keys::Keyboard                         keyboard_;
     Acts                                   acts_;
     Offer                                  mine_;                    // what the program has put on the clipboard
-    display::Offer                         clipboard_;               // and what lies there of others
-    std::uint64_t                          told_of_ { 0 };
-    std::optional<display::Offer>          dropped_;
+    There                                  clipboard_;               // and what lies there of others
+    std::uint64_t                          told_of_ { 0 }, last_there_ { 0 };
+    std::optional<There>                   over_, dropped_;          // what a person drags over a surface, and what they let go there
+    std::uint32_t                          over_on_ { 0 };
+    std::vector<Awaited>                   awaited_;
     std::vector<std::pair<std::uint64_t, std::string>> asked_;       // of the program, and not given yet
     std::optional<Ask>                     asks_paste_;
     std::map<std::uint32_t, Own>           own_;
+    std::map<std::uint32_t, std::uint32_t> keys_down_;               // and the surface that each was told to
+    bool                                   writes_ { true };         // the displays have an input method
+    std::optional<std::string>             lost_;                    // why there are no displays any more
     std::optional<Ended>                   ended_;
     std::unique_ptr<Stage>                 stage_;                   // its threads, and the next one's, are gone before the rest
     link::Inbox                            inbox_;

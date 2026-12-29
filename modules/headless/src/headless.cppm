@@ -23,7 +23,8 @@ public:
     Headless(const Headless&) = delete;
     Headless& operator=(const Headless&) = delete;
 
-    // The displays for one program, once.
+    // The displays for one program; again for the next, or for the same one where it comes back (`Showing`). They are one's at a time:
+    // while somebody is shown there they cannot be had, by the one who has them either.
     Raise stage();
 
     // What there is to be seen.
@@ -60,7 +61,10 @@ private:
 
     Options           options_;
     display::Headless displays_;
-    std::jthread      serves_;
+    std::mutex                  lock_;
+    std::condition_variable     free_;
+    bool                        taken_ { false };
+    std::jthread                serves_;
 };
 
 // A picture as a PNG file, for who looks at files.
@@ -111,9 +115,24 @@ Headless::~Headless() = default;
 
 Raise Headless::stage() {
     return [this](std::function<void()> woken) -> std::expected<std::unique_ptr<Stage>, std::string> {
+        // The one before has ended, or is about to; a second beside it would hear what is meant for it.
+        {
+            std::unique_lock held{lock_};
+            if (!free_.wait_for(held, std::chrono::seconds{2}, [&] { return !taken_; })) return std::unexpected("somebody is shown there");
+            taken_ = true;
+        }
         auto ends = link::End::pair();
-        if (!ends) return std::unexpected(ends.error());
-        serves_ = std::jthread{[this, end = std::move(ends->second)]() mutable { display::serve(std::move(end), displays_); }};
+        if (!ends) {
+            const std::lock_guard held{lock_};
+            return taken_ = false, std::unexpected(ends.error());
+        }
+        serves_ = {};
+        serves_ = std::jthread{[this, end = std::move(ends->second)]() mutable {
+            display::serve(std::move(end), displays_);
+            const std::lock_guard held{lock_};
+            taken_ = false;
+            free_.notify_all();
+        }};
         return provided_by({std::move(ends->first), nullptr})(std::move(woken));
     };
 }

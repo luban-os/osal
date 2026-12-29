@@ -7,6 +7,8 @@ is asked for. `osal.stage` is what it asks: any side of openhal's conversation a
 osal::serve(connection, osal::provided(), {.confined = "devbox"});   // until one of the two is gone
 ```
 
+With an `osal::Showing` in its manner a program goes to other displays while it runs, or to none ([using it](../../docs/using.md)).
+
 | File | What |
 |---|---|
 | `server.cppm` | the conversation with the program, and with the displays |
