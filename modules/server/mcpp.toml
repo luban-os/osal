@@ -11,10 +11,10 @@ kind = "lib"
 
 [dependencies]
 osal.letters     = { path = "../letters" }
-openlifa.opensal = "0.8.1"
+openlifa.opensal = "0.8.2"
 openlifa.openhal = "0.7.0"
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "6fcd6271e9f01c89707b04a9262df8fdba08cfae" }
-openhal.client   = { git = "https://github.com/luban-os/ohal.git", rev = "6fcd6271e9f01c89707b04a9262df8fdba08cfae" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "4ff5b559644b5f34469b329409dcdd52a730fc3c" }
+openhal.client   = { git = "https://github.com/luban-os/ohal.git", rev = "4ff5b559644b5f34469b329409dcdd52a730fc3c" }
 
 [build]
 sources = ["src/*.cppm"]

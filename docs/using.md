@@ -65,10 +65,23 @@ person.clicks(1, 40, 20);
 const auto file = osal::png(*person.sees(1));
 ```
 
+## A program that is shown elsewhere
+
+A program may go to other displays while it runs, or to none, and goes on (opensal 3.9). It draws nothing anew where the size and the density
+are the same. Whoever serves it holds an `osal::Showing`, and asks from any thread:
+
+```cpp
+const auto showing = std::make_shared<osal::Showing>([](std::string_view why) { /* the displays are gone; the program is not */ });
+osal::serve(program, here, {.showing = showing});                   // on a thread of its own; `here` may be none
+if (const auto went = showing->upon(there); !went) std::println("it stays: {}", went.error());
+showing->upon_none();
+```
+
+Without a `Showing` a program ends with the displays it began upon.
+
 ## What cannot be yet
 
 | | Why |
 |---|---|
 | dragging out of a window | no provider of displays can: openhal has no message for it |
-| the content of a surface for one who cannot see it | opensal 0.8 keeps the name alone |
-| Wayland's own windows | ohal's windows are X11's on Linux, through XWayland |
+| a window upon another device | the `Stage` for it is not made: `Showing` is its beginning |

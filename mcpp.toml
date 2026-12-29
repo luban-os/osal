@@ -35,11 +35,11 @@ osal.server      = { path = "modules/server" }
 osal.headless    = { path = "modules/headless" }
 osal.client      = { path = "modules/client" }
 osal.screen      = { path = "modules/screen" }
-openlifa.opensal = "0.8.1"
-openlifa.opensal-conformance = "0.8.1"
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "6fcd6271e9f01c89707b04a9262df8fdba08cfae" }
+openlifa.opensal = "0.8.2"
+openlifa.opensal-conformance = "0.8.2"
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "4ff5b559644b5f34469b329409dcdd52a730fc3c" }
 openlifa.openhal = "0.7.0"
-openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "6fcd6271e9f01c89707b04a9262df8fdba08cfae", default-features = false }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "4ff5b559644b5f34469b329409dcdd52a730fc3c", default-features = false }
 mcpplibs.mtest   = "0.11.6"
 
 # The implementation ohal's modules name, for every package of the workspace.

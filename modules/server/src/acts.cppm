@@ -15,6 +15,8 @@ public:
         all_.push_back({++last_, now, what, surface, down, pastes});
         return last_;
     }
+    // None of those given so far counts any more.
+    void end() { all_.clear(); }
     // Whether it is one of a person's that still counts (opensal §5.2).
     bool counts(std::uint64_t act, std::uint64_t now) const {
         const auto* a = at(act);
