@@ -4,7 +4,10 @@ export module osal.desk;
 
 import std;
 export import opensal.conformance.surface;
+export import osal.between;
 export import osal.headless;
+export import osal.far.away;
+export import osal.far.relay;
 export import osal.server;
 
 export namespace osal {
@@ -15,6 +18,8 @@ public:
     explicit Desk(Manner manner);
     Desk(Manner manner, Headless::Options options);
     Desk(Manner manner, Headless::Options options, Headless::Options other);
+    // The person is at another device, beyond this network: what is seen there comes by `far::away` and `far::Relay`.
+    Desk(Manner manner, Headless::Options options, Network network);
     ~Desk();
 
     // openhal's harness of a provider's user.
@@ -51,8 +56,16 @@ public:
     std::optional<Ended> ended(std::chrono::seconds most = std::chrono::seconds{10});
 
     Headless& person();                                                         // where the program is shown, or was last
+    // Of one beyond a network: it breaks, and another takes its place; and what of it has passed.
+    void breaks();
+    bool mends();
+    std::optional<far::Relay::Ended> relayed(std::chrono::seconds most = std::chrono::seconds{10});
+    // When each picture came to the screen there, since this was asked last.
+    std::vector<std::chrono::steady_clock::time_point> came();
 
 private:
+    void begins(Manner manner);
+    void arrives();
     struct State;
     std::unique_ptr<State> s_;
 };
@@ -82,21 +95,104 @@ struct Desk::State {
     std::shared_ptr<Readers>                   readers;
     std::shared_ptr<Showing>                   showing;
     std::shared_ptr<link::End>                 reader, read;                    // the one who reads; the program's end of it
+
+    // Beyond a network: whoever shows windows there, and the relay that is their program.
+    std::optional<Network>                     network;
+    std::unique_ptr<far::Relay>                relay;
+    std::shared_ptr<far::Way>                  way;                             // this side's end
+    std::future<Ended>                         there;
+    std::future<far::Relay::Ended>             relays;
+
+    // The displays there, of which it is known when a picture comes; and which show as many as the network's screen does.
+    struct Screen { std::mutex mutex; std::vector<std::chrono::steady_clock::time_point> came; };
+    std::shared_ptr<Screen>                    screen { std::make_shared<Screen>() };
+    class Watched final : public Stage {
+    public:
+        Watched(std::unique_ptr<Stage> to, std::shared_ptr<Screen> screen, std::uint32_t refresh) : to_{std::move(to)}, screen_{std::move(screen)}, refresh_{refresh} {}
+        std::vector<std::string> parts() const override { return to_->parts(); }
+        std::uint64_t memory_unit() const override { return to_->memory_unit(); }
+        bool say(const display::Message& message, std::span<const link::Held> handles) override {
+            if (std::holds_alternative<display::Frame>(message)) {
+                const std::lock_guard held{screen_->mutex};
+                screen_->came.push_back(std::chrono::steady_clock::now());
+            }
+            return to_->say(message, handles);
+        }
+        std::optional<display::Message> hear(std::vector<link::Held>& handles) override {
+            auto m = to_->hear(handles);
+            if (auto* d = m ? std::get_if<display::Display>(&*m) : nullptr; d && refresh_) {
+                auto mode = display::Mode::of(d->mode);
+                mode.refresh = refresh_, d->mode = mode.packed(), d->modes = {d->mode};
+            }
+            return m;
+        }
+        bool over() const override { return to_->over(); }
+
+    private:
+        std::unique_ptr<Stage>  to_;
+        std::shared_ptr<Screen> screen_;
+        std::uint32_t           refresh_;
+    };
+    Raise watched(Raise to) {
+        return [to = std::move(to), screen = screen, refresh = network->refresh](std::function<void()> woken) {
+            return to(std::move(woken)).transform([&](std::unique_ptr<Stage> s) -> std::unique_ptr<Stage> { return std::make_unique<Watched>(std::move(s), screen, refresh); });
+        };
+    }
+
+    Raise stage(std::size_t which) {
+        if (!network) return places[which].stage();
+        return [this, which](std::function<void()> woken) -> std::expected<std::unique_ptr<Stage>, std::string> {
+            if (!relay) {
+                auto ends = link::End::pair();
+                if (!ends) return std::unexpected(ends.error());
+                there = std::async(std::launch::async, [first = watched(places[which].stage()), end = std::move(ends->second)]() mutable { return serve(std::move(end), first); });
+                auto met = far::Relay::upon({std::move(ends->first), nullptr});
+                if (!met) return std::unexpected(met.error());
+                relay = *std::move(met);
+                relays = std::async(std::launch::async, [r = relay.get()] { return r->run(); });
+            }
+            auto ways = between(*network);
+            relay->take(ways.second);
+            way = ways.first;
+            return far::away(ways.first)(std::move(woken));
+        };
+    }
 };
 
 Desk::Desk() : Desk{Manner{}, Headless::Options{}} {}
 Desk::Desk(Manner manner) : Desk{std::move(manner), Headless::Options{}} {}
 Desk::Desk(Manner manner, Headless::Options options) : Desk{std::move(manner), options, options} {}
-Desk::Desk(Manner manner, Headless::Options options, Headless::Options other) : s_{std::make_unique<State>(options, other)} {
+Desk::Desk(Manner manner, Headless::Options options, Headless::Options other) : s_{std::make_unique<State>(options, other)} { begins(std::move(manner)); }
+Desk::Desk(Manner manner, Headless::Options options, Network network) : s_{std::make_unique<State>(options, options)} {
+    s_->network = network;
+    begins(std::move(manner));
+}
+void Desk::begins(Manner manner) {
     using namespace mcpplibs::mtest;
     s_->readers = manner.readers, s_->showing = manner.showing;
     auto ends = link::End::pair();
     expect(fatal(ends.has_value()));
-    s_->serves = std::async(std::launch::async, [first = s_->places[0].stage(), end = std::move(ends->second), manner]() mutable { return serve(std::move(end), first, manner); });
+    s_->serves = std::async(std::launch::async, [first = s_->stage(0), end = std::move(ends->second), manner]() mutable { return serve(std::move(end), first, manner); });
     s_->program = std::move(ends->first);
     s_->inbox = std::make_unique<link::Inbox>(s_->program);
 }
 
+void Desk::breaks() {
+    if (s_->way) s_->way->shut();
+}
+bool Desk::mends() { return s_->showing && s_->showing->upon(s_->stage(0)).has_value(); }
+std::vector<std::chrono::steady_clock::time_point> Desk::came() {
+    const std::lock_guard held{s_->screen->mutex};
+    return std::exchange(s_->screen->came, {});
+}
+std::optional<far::Relay::Ended> Desk::relayed(std::chrono::seconds most) {
+    if (!s_->relays.valid() || s_->relays.wait_for(most) != std::future_status::ready) return std::nullopt;
+    return s_->relays.get();
+}
+// `shown` comes before they see it there: what was drawn is on its way, and is shown sixty times a second.
+void Desk::arrives() {
+    if (s_->network) std::this_thread::sleep_for(s_->network->each_way * 2 + std::chrono::milliseconds{60});
+}
 Headless& Desk::person() { return s_->places[s_->at]; }
 bool Desk::goes(bool shown) {
     if (!s_->showing) return false;
@@ -110,13 +206,17 @@ bool Desk::types(std::uint32_t surface, std::uint32_t code, bool down) { return 
 bool Desk::points(std::uint32_t surface, double x, double y) { return person().points(surface, x, y); }
 bool Desk::presses(std::uint32_t surface, std::uint32_t button, bool down) { return person().presses(surface, button, down); }
 bool Desk::writes(std::uint32_t surface, const std::string& text, bool typed) { return person().displays().writes(display_of(surface), text, typed), true; }
-bool Desk::resizes(std::uint32_t surface, std::uint32_t wide, std::uint32_t high) { return person().displays().resizes(display_of(surface), wide, high), true; }
+bool Desk::resizes(std::uint32_t surface, std::uint32_t wide, std::uint32_t high) { return arrives(), person().displays().resizes(display_of(surface), wide, high), true; }
 bool Desk::closes(std::uint32_t surface) { return person().closes(surface); }
 bool Desk::looks_at(std::uint32_t surface) { return person().displays().looks_at(surface ? display_of(surface) : 0), true; }
 
 Desk::~Desk() {
     s_->inbox.reset();
     s_->program.reset();
+    if (s_->serves.valid()) s_->serves.wait();
+    if (s_->relay) s_->relay->end();
+    if (s_->relays.valid()) s_->relays.wait();
+    s_->relay.reset();    // and whoever showed windows to it ends
     std::error_code ignored;
     if (!s_->files.empty()) std::filesystem::remove_all(s_->files, ignored);
 }
@@ -208,6 +308,7 @@ bool Desk::drops(std::uint32_t surface, double x, double y, const std::string& n
     return person().drops(surface, x, y, {s_->files / name});
 }
 std::optional<opensal::conformance::Sight> Desk::sees(std::uint32_t surface) {
+    arrives();
     auto s = person().sees(surface);
     return s ? std::optional(opensal::conformance::Sight{s->width, s->height, std::move(s->pixels)}) : std::nullopt;
 }

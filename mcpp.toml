@@ -1,7 +1,12 @@
 # osal: Luban OS's implementation of opensal. All of it is the same on every system: the program `osal` is an ok image, and what
 # differs by system is beneath openkal and in ohal's providers. This root is the tests, and builds nothing itself.
 [workspace]
-members = ["modules/letters", "modules/server", "modules/client", "modules/screen", "modules/headless", "modules/vulkan", "apps/osal", "apps/letter", "apps/triangle", "tests/support"]
+members = ["modules/letters", "modules/server", "modules/client", "modules/screen", "modules/headless", "modules/far", "modules/vulkan", "apps/osal", "apps/letter", "apps/triangle", "tests/support"]
+
+# opensal 0.8.3, by its commit until it is released.
+[workspace.dependencies]
+openlifa.opensal             = { git = "https://github.com/openlifa/opensal.git", rev = "776b29ba71b89277152d734a025013d4de17cfb1", override = true }
+openlifa.opensal-conformance = { git = "https://github.com/openlifa/opensal.git", rev = "776b29ba71b89277152d734a025013d4de17cfb1", override = true }
 
 [workspace.toolchain]
 default = "gcc@16.1.0"
@@ -27,16 +32,17 @@ repo        = "https://github.com/luban-os/osal"
 
 [test]
 programs = "directory"
-discover = ["tests/server/*.cpp", "tests/headless/*.cpp", "tests/screen/*.cpp", "tests/system/*.cpp"]
+discover = ["tests/server/*.cpp", "tests/headless/*.cpp", "tests/screen/*.cpp", "tests/system/*.cpp", "tests/far/*.cpp"]
 
 [dev-dependencies]
 osal.desk        = { path = "tests/support" }
 osal.server      = { path = "modules/server" }
 osal.headless    = { path = "modules/headless" }
 osal.client      = { path = "modules/client" }
+osal.far         = { path = "modules/far" }
 osal.screen      = { path = "modules/screen" }
-openlifa.opensal = "0.8.2"
-openlifa.opensal-conformance = "0.8.2"
+openlifa.opensal.workspace = true
+openlifa.opensal-conformance.workspace = true
 openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "4ff5b559644b5f34469b329409dcdd52a730fc3c" }
 openlifa.openhal = "0.7.0"
 openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "4ff5b559644b5f34469b329409dcdd52a730fc3c", default-features = false }

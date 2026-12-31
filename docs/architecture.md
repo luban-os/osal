@@ -28,6 +28,36 @@ windows and what was said of them, and the last picture. What is a place's stays
 `Elsewhere.AThousandTimes` does so a thousand times between two places, with a key, a button or a frame on its way; one change
 takes less than a millisecond in memory.
 
+## A program on another device
+
+```
+  where the program runs                                                          where the person is
+ ┌─────────┐ opensal ┌────────┐ openhal §6 ┌──────┐   a stream, opensal §10   ┌───────┐ opensal ┌──────┐
+ │ program ├─────────┤ server ├────────────┤ away ├───────────────────────────┤ relay ├─────────┤ osal │ or a desktop
+ └─────────┘         └────────┘            └──────┘                           └───────┘         └──────┘
+```
+
+- **The state stays where the program is.** `away` is a provider of displays as any, so `server` is the same, and a change of place is `Showing`'s.
+- **`relay` is a program as any** to whoever shows windows there: shared memory, handles, and what a confined program is given.
+- **What passes is what is other.** `away` keeps the picture that is there. It compares by tiles of 64 by 16 pixels, and finds rows that moved, so that
+  what a person scrolls is said and not sent. Each frame is said against the one before it, and the relay shows the newest.
+- **No picture waits longer than one picture of the screen.** `pace` lets as many bytes be under way as arrive in the time an answer takes and one
+  picture lasts. A program is told `shown`, by which it draws the next, when there is room for that, and not when a person has seen it.
+- **Keys are made anew.** A key arrives as what it is and what is printed there. `away` says the layout as far as it has seen it, so that
+  `server` finds the same symbol.
+
+`Far.*` holds opensal's whole suite over a stream, compares every pixel of 150 frames of several kinds, and breaks the stream twenty times.
+`Speed.WhatIsDrawnIsSeenSoon` prints this, of a window of 1920 by 1080 pixels whose screen shows 120 pictures a second, through a stream that keeps
+each byte as long as a network would (i9-13900K; an optimised build; from the program's drawing to the screen there, and pictures a second):
+
+| | 1 Gbit/s, 0.5 ms there and back | 400 Mbit/s, 5 ms | 50 Mbit/s, 30 ms | 20 Mbit/s, 150 ms |
+|---|---|---|---|---|
+| a line that is typed | 2.2 ms, 120 | 4.9 ms, 120 | 20.5 ms, 120 | 86 ms, 115 |
+| text that is scrolled | 9.2 ms, 115 | 10.8 ms, 110 | 30 ms, 71 | 101 ms, 27 |
+| photographs scrolled | 11 ms, 93 | 16 ms, 94 | 70 ms, 16 | 194 ms, 9 |
+
+Films and photographs that change need a video's coding, which is not here.
+
 ## What a frame costs
 
 A program draws in memory it made, and says which memory. `server` hands its number on; ohal reads it. So no processor copies a

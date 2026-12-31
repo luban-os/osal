@@ -79,9 +79,26 @@ showing->upon_none();
 
 Without a `Showing` a program ends with the displays it began upon.
 
+## A program whose windows are on another device
+
+`osal::far` carries them over a stream of bytes, whose ever it is: a class of yours with `send`, `receive` and `shut` (`far::Way`). Where the
+program runs, the stream stands in the place of displays; where the person is, a relay stands in the place of the program.
+
+```cpp
+showing->upon(osal::far::away(way));                               // where the program runs; it goes on, and is seen there
+
+auto relay = osal::far::Relay::upon(*osal::link::reach("OPENSAL", "osal", words));    // where the person is: `--confined=<device>` names it
+(*relay)->take(way);
+(*relay)->run();                                                   // until the program or the windows are gone
+```
+
+A stream that breaks ends neither. The program is seen nowhere and goes on; its windows stay for five minutes, without colours, and are told
+nothing. Another stream takes the place of the first: `upon` at one end, `take` at the other.
+
 ## What cannot be yet
 
 | | Why |
 |---|---|
 | dragging out of a window | no provider of displays can: openhal has no message for it |
-| a window upon another device | the `Stage` for it is not made: `Showing` is its beginning |
+| a program's subject for a reader on another device | a stream passes no connection: whoever reads asks the device the program runs on |
+| directories dropped upon a window of another device | files are given there, and each is at most 256 MiB |
