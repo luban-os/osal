@@ -92,11 +92,12 @@ std::optional<std::vector<std::byte>> read(const link::Held& held) {
 }  // namespace
 
 struct Relay::State {
-    std::shared_ptr<Surfaces>          surfaces;
-    Options                            options;
+    // Before all that rings from a thread of its own, and so there until those threads are gone.
     std::mutex                         mutex;
     std::condition_variable            changed;
     bool                               rung { false }, asked { false };
+    std::shared_ptr<Surfaces>          surfaces;
+    Options                            options;
     std::shared_ptr<Way>               next;                    // one that takes the place of the stream
     std::unique_ptr<Line>              line;
     std::map<std::uint32_t, One>       all;
