@@ -6,7 +6,7 @@ The implementation of [opensal](https://github.com/openlifa/opensal): a program'
 A part of [Luban OS](https://github.com/luban-os/luban), and of use without it. C++23 modules. Nothing in it is any system's: the
 program `osal` is one ok image, and what differs lies beneath, in openkal and in [ohal](https://github.com/luban-os/ohal).
 
-> **Status: in development.** Windows on Linux, macOS and Windows, a machine's monitor, and windows in memory.
+> **Status: in development.** Windows on Linux, macOS and Windows, a machine's monitor, windows in memory, and windows on another device.
 
 ```cpp
 import osal.client;
@@ -20,6 +20,7 @@ osal::client::Window window{*to, {.title = "Hello", .name = "hello", .width = 64
 | [`modules/server`](modules/server) | the rules: surfaces, a person's acts, what a confined program is given |
 | [`modules/client`](modules/client), [`modules/vulkan`](modules/vulkan) | a program's side: windows and their pictures, or those Vulkan draws |
 | [`modules/screen`](modules/screen), [`modules/letters`](modules/letters) | all surfaces upon one display, where no other system has windows |
+| [`modules/far`](modules/far) | a program's windows on another device, over a stream of bytes |
 | [`modules/headless`](modules/headless) | surfaces in memory, and the hands and eyes of who uses a program by them |
 | [`apps/osal`](apps/osal) | the program |
 | [`apps/letter`](apps/letter), [`apps/triangle`](apps/triangle) | small programs with windows, to try it with |

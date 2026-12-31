@@ -1,0 +1,22 @@
+# osal.far: a program that runs on one device and is seen on another (opensal §10). `away` stands where the program runs, in the place
+# of displays; `relay` stands where the person is, in the place of the program. Between them is a stream of bytes, whose ever it is.
+[package]
+namespace   = "osal"
+name        = "far"
+version     = "0.1.0"
+description = "A program's windows on another device: opensal over a stream, at both ends of it"
+license     = "Apache-2.0"
+
+[targets.far]
+kind = "lib"
+
+[dependencies]
+osal.server      = { path = "../server" }
+osal.client      = { path = "../client" }
+openlifa.opensal.workspace = true
+openlifa.openhal = "0.7.0"
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "b08a49e358faeeeb12b2c2bd733d857f2a8989f2" }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "b08a49e358faeeeb12b2c2bd733d857f2a8989f2", default-features = false }
+
+[build]
+sources = ["src/*.cppm"]
