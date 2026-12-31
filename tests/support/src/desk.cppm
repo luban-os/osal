@@ -59,6 +59,7 @@ public:
     // Of one beyond a network: it breaks, and another takes its place; and what of it has passed.
     void breaks();
     bool mends();
+    int  told() const;                                                          // how often whoever has the relay was told that it broke
     std::optional<far::Relay::Ended> relayed(std::chrono::seconds most = std::chrono::seconds{10});
     // When each picture came to the screen there, since this was asked last.
     std::vector<std::chrono::steady_clock::time_point> came();
@@ -102,6 +103,7 @@ struct Desk::State {
     std::shared_ptr<far::Way>                  way;                             // this side's end
     std::future<Ended>                         there;
     std::future<far::Relay::Ended>             relays;
+    std::atomic<int>                           told { 0 };
 
     // The displays there, of which it is known when a picture comes; and which show as many as the network's screen does.
     struct Screen { std::mutex mutex; std::vector<std::chrono::steady_clock::time_point> came; };
@@ -146,7 +148,7 @@ struct Desk::State {
                 auto ends = link::End::pair();
                 if (!ends) return std::unexpected(ends.error());
                 there = std::async(std::launch::async, [first = watched(places[which].stage()), end = std::move(ends->second)]() mutable { return serve(std::move(end), first); });
-                auto met = far::Relay::upon({std::move(ends->first), nullptr});
+                auto met = far::Relay::upon({std::move(ends->first), nullptr}, {.broken = [this] { ++told; }});
                 if (!met) return std::unexpected(met.error());
                 relay = *std::move(met);
                 relays = std::async(std::launch::async, [r = relay.get()] { return r->run(); });
@@ -180,6 +182,7 @@ void Desk::begins(Manner manner) {
 void Desk::breaks() {
     if (s_->way) s_->way->shut();
 }
+int  Desk::told() const { return s_->told; }
 bool Desk::mends() { return s_->showing && s_->showing->upon(s_->stage(0)).has_value(); }
 std::vector<std::chrono::steady_clock::time_point> Desk::came() {
     const std::lock_guard held{s_->screen->mutex};

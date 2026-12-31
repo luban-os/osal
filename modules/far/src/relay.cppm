@@ -14,9 +14,9 @@ namespace link = openhal::link;
 class Relay {
 public:
     struct Options {
-        // How long the windows stay where the stream has broken, and what is told of that.
+        // How long the windows stay where the stream has broken, and what is told of that: not of one another took the place of.
         std::chrono::nanoseconds               keeps { std::chrono::minutes{5} };
-        std::function<void(std::string_view)>  broken;
+        std::function<void()>                  broken;
     };
     // Upon the surfaces of this device.
     static std::expected<std::unique_ptr<Relay>, std::string> upon(link::Provider surfaces, Options options);
@@ -137,7 +137,7 @@ struct Relay::State {
     // ── the stream ──────────────────────────────────────────────────
 
     void meets(std::shared_ptr<Way> way) {
-        if (line) breaks("another stream takes its place");
+        if (line) breaks();
         line = std::make_unique<Line>(std::move(way), [this] { ring(); });
         auto hello = surfaces->hello();
         hello.interfaces = {std::string(opensal::kInterface)};
@@ -149,7 +149,7 @@ struct Relay::State {
         again = all.empty() ? std::nullopt : std::optional(now() + kAgain);
     }
     // Nobody is behind the windows. They stay for a while, and it is seen that they do nothing.
-    void breaks(std::string_view reason) {
+    void breaks() {
         line.reset();
         again.reset(), files.clear(), contents.clear();
         std::vector<std::uint32_t> popups;
@@ -164,7 +164,6 @@ struct Relay::State {
             shows(n, one);
         }
         until = now() + static_cast<std::uint64_t>(options.keeps.count());
-        if (options.broken) options.broken(reason);
     }
 
     // ── what the program says ───────────────────────────────────────
@@ -430,7 +429,7 @@ Relay::Ended Relay::run() {
         } catch (const Misfit& misfit) { s.ends(Ended::wrong, misfit.reason); }
         if (!s.over && s.line && s.line->over()) {
             if (const auto why = s.line->why(); !why.empty()) s.ends(Ended::wrong, why);
-            else s.breaks("the stream has ended");
+            else if (s.breaks(); s.options.broken) s.options.broken();
         }
         const auto at = now();
         if (!s.over && s.until && at >= *s.until) s.ends(Ended::unreachable, "the program is not reached any more");

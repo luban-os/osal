@@ -102,3 +102,23 @@ UTest Far__AStreamThatBreaksIsMended{"Far.AStreamThatBreaksIsMended", tag{"far"}
     }
     expect(!desk.ended(0s).has_value());
 }};
+
+// Another stream takes the place of one that has not broken, as where nobody can tell whether it has: whoever has the relay is told of no
+// break, for they would bring one more, and what a person does arrives at once.
+UTest Far__AnotherStreamTakesThePlaceOfOneThatHolds{"Far.AnotherStreamTakesThePlaceOfOneThatHolds", tag{"far"}, clause{"SAL-FAR"}, [] {
+    auto    desk = far_away();
+    Program program{desk};
+    expect(fatal(program.opens(320, 200)));
+    for (int i = 0; i < 10; ++i) {
+        program.lines(static_cast<std::uint32_t>(i) * 7);
+        expect(fatal(program.shown(program.draws()).has_value())) << i;
+        expect(fatal(desk.mends())) << i;
+        expect(program.seen()) << i;
+        desk.types(1, 30, true), desk.types(1, 30, false);
+        expect(program.until<Key>([](const Key& k) { return k.press == Press::down; }).has_value()) << i;
+    }
+    expect(desk.told() == 0) << desk.told();
+    desk.breaks();
+    for (int i = 0; i < 100 && desk.told() == 0; ++i) std::this_thread::sleep_for(10ms);
+    expect(desk.told() == 1) << desk.told();
+}};
