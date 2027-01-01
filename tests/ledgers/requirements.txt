@@ -18,6 +18,10 @@ SAL-CONFINED
 # do; nobody is brought to one that has no subject, and the right ends with the connection (13)
 SAL-SUBJECT
 
+# a person chooses files where the system asks them to: for an act and not without one, one thing at a time; the program has what was
+# chosen and nothing that says where it lies, also of another device; where no handle passes it is not asked to save (8.7, 8.8)
+SAL-PICK
+
 # a program that does not answer a person who closes its window can be ended by them (3.7)
 SAL-CLOSE
 

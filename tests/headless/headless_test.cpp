@@ -3,6 +3,7 @@ import std;
 import mcpplibs.mtest;
 import opensal.keys;
 import osal.client;
+import osal.client.chosen;
 import osal.desk;
 
 using namespace mcpplibs::mtest;
@@ -57,6 +58,39 @@ UTest Headless__TextIsWrittenOrTyped{"Headless.TextIsWrittenOrTyped", tag{"headl
     expect(desk.person().strikes(1, "Ctrl+Shift+S") && !desk.person().strikes(1, "Ctrl+Nothing"));
     const auto saved = until<Key>(desk, [](const Key& k) { return k.symbol == 'S'; });
     expect((saved && (saved->modifiers & 3) == 3));
+}};
+
+UTest Headless__WhatAPersonChoseIsUsedByItsHandle{"Headless.WhatAPersonChoseIsUsedByItsHandle", tag{"headless"}, clause{"SAL-PICK"}, [] {
+    Desk desk;
+    window(desk);
+    const auto at = std::filesystem::temp_directory_path() / std::format("osal-chosen-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    std::filesystem::create_directories(at / "within");
+    std::ofstream{at / "b.txt"} << "what it holds, and more";
+    std::ofstream{at / "a.txt"} << "";
+    const auto chosen = [&](What what, std::filesystem::path path) -> std::optional<client::Chosen> {
+        desk.person().displays().chooses([path](const display::Pick&) { return std::vector{path}; });
+        desk.points(1, 5, 5), desk.presses(1, opensal::button::left, true), desk.presses(1, opensal::button::left, false);
+        const auto pressed = until<Pointer>(desk, [](const Pointer& p) { return p.does == Does::presses; });
+        static std::uint64_t number = kPicked;
+        desk.send(Pick{.number = ++number, .surface = 1, .act = pressed ? pressed->act : 0, .what = what});
+        const auto files = until<Files>(desk, [](const Files&) { return true; });
+        auto       held = desk.takes();
+        if (!files || files->names.size() != 1 || held.size() != 1) return std::nullopt;
+        return client::Chosen{files->names.front(), std::move(held.front())};
+    };
+    const auto all = chosen(What::directory, at);
+    expect(fatal(all && all->directory() && !all->read()));
+    const auto within = all->entries();
+    expect(fatal(within && within->size() == 3)) << (within ? std::to_string(within->size()) : within.error());
+    expect((*within)[0].name() == "a.txt" && (*within)[0].read() == "" && (*within)[1].read() == "what it holds, and more" && (*within)[2].directory());
+    expect(!(*within)[1].write("changed")) << "a directory is only to be read";
+
+    const auto saved = chosen(What::save, at / "b.txt");
+    expect(fatal(saved && !saved->directory()));
+    expect(saved->write("short") && !saved->entries());
+    std::ifstream file{at / "b.txt"};
+    expect(std::string{std::istreambuf_iterator<char>{file}, {}} == "short");
+    std::filesystem::remove_all(at);
 }};
 
 UTest Headless__APictureIsAFileOthersRead{"Headless.APictureIsAFileOthersRead", tag{"headless"}, clause{"SAL-HEADLESS"}, [] {

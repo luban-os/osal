@@ -136,6 +136,7 @@ UTest Elsewhere__TheOthersHoldAsWell{"Elsewhere.TheOthersHoldAsWell", tag{"serve
     { Desk desk{manner()}; held(opensal::conformance::check_input(desk)); }
     { Desk desk{manner()}; held(opensal::conformance::check_acts(desk)); }
     { Desk desk{manner()}; held(opensal::conformance::check_popups(desk)); }
+    { Desk desk{manner()}; held(opensal::conformance::check_pick(desk)); }
     held(opensal::conformance::check_untrusted([&] { return std::make_unique<Desk>(manner()); }));
 }};
 

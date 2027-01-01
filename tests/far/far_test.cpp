@@ -38,6 +38,11 @@ UTest Far__PopupsAreBesideTheirWindow{"Far.PopupsAreBesideTheirWindow", tag{"far
     held(opensal::conformance::check_popups(desk));
 }};
 // Whatever a program says, and whatever comes over the stream, breaks nobody but itself.
+UTest Far__APersonChoosesFilesOfTheirDevice{"Far.APersonChoosesFilesOfTheirDevice", tag{"far"}, clause{"SAL-PICK"}, [] {
+    Desk desk{{}, Headless::Options{}, Network{.each_way = 4ms}};
+    held(opensal::conformance::check_pick(desk));
+    expect(desk.was_asked() >= 1);
+}};
 UTest Far__WhatIsSaidIsNotBelieved{"Far.WhatIsSaidIsNotBelieved", tag{"far"}, clause{"SAL-FAR"}, [] {
     held(opensal::conformance::check_untrusted([] { return std::make_unique<Desk>(manner(), Headless::Options{}, Network{.each_way = 1ms}); }));
 }};
