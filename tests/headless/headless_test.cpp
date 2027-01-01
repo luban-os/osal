@@ -60,6 +60,42 @@ UTest Headless__TextIsWrittenOrTyped{"Headless.TextIsWrittenOrTyped", tag{"headl
     expect((saved && (saved->modifiers & 3) == 3));
 }};
 
+// A person who cannot see has their system read to them: what reads there is brought to the program.
+UTest Headless__ASystemReadsAProgramToAPerson{"Headless.ASystemReadsAProgramToAPerson", tag{"headless"}, clause{"SAL-SUBJECT"}, [] {
+    const std::string protocol = "openmui.tree@0.1";
+    Desk              desk;
+    auto&             system = desk.person().displays();
+    window(desk);
+    const auto said = [&](std::uint32_t surface) { return system.speaks(display_of(surface)); };
+    const auto sooner = [](auto is_so) {
+        for (int i = 0; i < 1000 && !is_so(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        return is_so();
+    };
+    system.reads(true);
+    desk.send(Speaks{.protocol = protocol, .surface = 1, .node = "main"});
+    expect(sooner([&] { return said(1).has_value(); }) && said(1)->protocol == protocol && said(1)->node == "main");
+    const auto reader = until<Reader>(desk, [](const Reader&) { return true; });
+    auto       held = desk.takes();
+    expect(fatal(reader && held.size() == 1 && reader->protocol == protocol && reader->who == "person" && reader->most <= May::external));
+    // The connection is theirs and the program's: nobody is between.
+    link::End program{held.front().release().h};
+    const auto theirs = system.reading(protocol);
+    expect(fatal(theirs != nullptr));
+    const auto words = [](std::string_view text) { return std::vector<std::byte>(std::as_bytes(std::span(text)).begin(), std::as_bytes(std::span(text)).end()); };
+    const auto passes = [&](link::End& from, link::End& to, std::string_view text) {
+        if (!from.send(words(text))) return false;
+        const auto received = to.receive();
+        return received && received->bytes == words(text);
+    };
+    expect(passes(*theirs, program, "what is there?") && passes(program, *theirs, "a button"));
+    // Another window of it, and then no more of the first.
+    desk.send(Open{.surface = 2, .title = "two", .width = 64, .height = 48});
+    desk.send(Speaks{.protocol = protocol, .surface = 2, .node = "other"});
+    expect(sooner([&] { return said(2).has_value(); }) && said(2)->node == "other");
+    desk.send(Speaks{.protocol = "", .surface = 0});
+    expect(sooner([&] { return !said(1).has_value() && !said(2).has_value(); })) << "a program that means nothing any more is not read";
+}};
+
 UTest Headless__WhatAPersonChoseIsUsedByItsHandle{"Headless.WhatAPersonChoseIsUsedByItsHandle", tag{"headless"}, clause{"SAL-PICK"}, [] {
     Desk desk;
     window(desk);

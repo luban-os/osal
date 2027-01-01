@@ -102,6 +102,7 @@ constexpr std::uint32_t kMostSide = 16384, kMostIcon = 1024;
 constexpr auto kAsks = dis::maximised | dis::whole_screen | dis::put_away;    // what a program may ask of these
 constexpr auto kOutside = static_cast<std::uint32_t>(-static_cast<std::int32_t>(opensal::fine(1)));    // of a surface, where a button that is let go presses nothing
 constexpr std::uint64_t kSecond = 1'000'000'000, kAnswers = 5 * kSecond, kNamed = 5 * kSecond, kAsksPaste = 15 * kSecond;
+constexpr std::uint64_t kTheirs = 1ull << 63;    // the first number of a reader the displays bring: others are numbered by who brings them
 constexpr std::string_view kLetsGo = "ctrl+alt+esc";
 
 // A picture that is laid again where the program comes to be shown.
@@ -326,7 +327,7 @@ public:
         std::vector<std::string> mine;
         for (const auto p : {part::surface, part::popup, part::picture, part::lock, part::grab, part::touch, part::pen}) mine.emplace_back(p);
         if (manner_.confined.empty()) mine.emplace_back(part::border);
-        if (manner_.readers) mine.emplace_back(part::subject);
+        if (manner_.readers || has(display::part::subject)) mine.emplace_back(part::subject);
         for (const auto& [theirs, ours] : {std::pair{display::part::text, part::text}, {display::part::exchange, part::clipboard}, {display::part::drop, part::drop}, {display::part::pick, part::pick}})
             if (has(theirs)) mine.emplace_back(ours);
         // No handle upon a place comes from another device.
@@ -496,6 +497,7 @@ private:
     void open(const Surface& s) {
         lay(display::Open{.display = display_of(s.number), .title = titled(s), .width = s.width, .height = s.height, .framed = s.bordered,
                           .as = !s.of ? display::As::window : s.modal ? display::As::modal : display::As::dialog, .of = s.of ? display_of(s.of) : 0});
+        if (spoken_.contains(s.number)) means(s.number);
     }
     // A surface has its display at the other place: it is given all that it had.
     void settles(Surface& s) {
@@ -536,6 +538,14 @@ private:
     void take(const Speaks& s, Handles&) {
         if (!parts_.states(part::subject)) return;
         if (s.protocol.size() > 256 || s.node.size() > 1024) throw Misfit{"what a program speaks has no such name"};
+        if (s.protocol.empty()) {
+            protocol_.clear();
+            for (const auto& [number, node] : std::exchange(spoken_, {})) means(number);
+        } else if (!s.surface || at(s.surface)) {
+            protocol_ = s.protocol;
+            if (s.surface) spoken_[s.surface] = s.node, means(s.surface);
+        }
+        if (!manner_.readers) return;
         auto& readers = *manner_.readers->state();
         {
             const std::lock_guard held{readers.mutex};
@@ -547,6 +557,17 @@ private:
             }
         }
         if (readers.changed) readers.changed();
+    }
+    // A person who cannot see has their system read to them (openhal 6.19): it is told what each picture is of, ...
+    void means(std::uint32_t number) {
+        if (!stage_ || !std::ranges::contains(stage_->parts(), display::part::subject)) return;
+        const auto spoken = spoken_.find(number);
+        lay(display::Speaks{.display = display_of(number), .protocol = spoken == spoken_.end() ? std::string() : protocol_, .node = spoken == spoken_.end() ? std::string() : spoken->second});
+    }
+    // ... and who reads there is brought to the program, as the person at the displays. What passes is theirs and the program's.
+    void on(const display::Reader& reader, Handles& handles) {
+        if (handles.size() != 1 || reader.protocol.empty() || reader.protocol != protocol_) return;
+        say(Reader{.number = kTheirs + ++last_reader_, .protocol = reader.protocol, .who = "person", .most = static_cast<May>(reader.most)}, handles);
     }
     bool brings() {
         if (!manner_.readers) return false;
@@ -664,7 +685,7 @@ private:
         withdraw([&](const Own& o) { return o.of == number; });
         for (const auto& p : picked_) if (p.surface == number) say(Files{p.number, {}, false});
         std::erase_if(picked_, [&](const Picked& p) { return p.surface == number; });
-        surfaces_.erase(number);
+        surfaces_.erase(number), spoken_.erase(number);
         if (!gone && stage_) ++leaving_[display_of(number)];
         if (typed_to_ == number) typed_to_ = 0;
         if (pointed_ == number) pointed_ = 0;
@@ -1309,6 +1330,9 @@ private:
     std::optional<Ask>                     asks_paste_;
     std::vector<Picked>                    picked_;                  // what a person is asked to choose, and has not yet
     std::uint64_t                          last_pick_ { 0 };
+    std::string                            protocol_;                // what the program speaks, and of which node each surface is the picture
+    std::map<std::uint32_t, std::string>   spoken_;
+    std::uint64_t                          last_reader_ { 0 };
     std::map<std::uint32_t, Own>           own_;
     std::map<std::uint32_t, std::uint32_t> keys_down_;               // and the surface that each was told to
     bool                                   writes_ { true };         // the displays have an input method
