@@ -23,7 +23,7 @@ discover = ["tests/*.cpp"]
 osal.headless    = { path = "../../modules/headless" }
 osal.server      = { path = "../../modules/server" }
 osal.screen      = { path = "../../modules/screen" }
-openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "e9d6fc1c8fc1973498ebb3b902c7f6a0e69e38d9", default-features = false }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "c8bc2b04fceb1ad530796069cf1273b36861ca50", default-features = false }
 mcpplibs.openkal = ">=0.27.1, <0.28.0"
 mcpplibs.os      = "0.4.27"
 mcpplibs.mtest   = "0.11.6"
