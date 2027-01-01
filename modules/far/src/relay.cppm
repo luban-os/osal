@@ -43,14 +43,15 @@ private:
 
 module :private;
 
+import openhal.far.picture;
 import openhal.link.talk;
 import openkal.fs;
 import openkal.types;
-import osal.far.picture;
 
 namespace osal::far {
 namespace {
 
+using openhal::far::Picture, openhal::far::Rect, openhal::far::take_pixels;
 using openhal::link::Misfit, openhal::link::now;
 using openhal::provider::Gone;
 using osal::client::Surfaces, osal::client::Window, osal::client::Memory;

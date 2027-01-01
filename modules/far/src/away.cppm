@@ -17,14 +17,16 @@ Raise away(std::shared_ptr<Way> way, std::chrono::nanoseconds most = std::chrono
 module :private;
 
 import openhal.display.provider;
+import openhal.far.bell;
+import openhal.far.pace;
+import openhal.far.picture;
 import openhal.link.talk;
 import opensal.keys;
-import osal.far.pace;
-import osal.far.picture;
 
 namespace osal::far {
 namespace {
 
+using openhal::far::Bell, openhal::far::Compares, openhal::far::Pace, openhal::far::Picture, openhal::far::Rect;
 using openhal::input::Event;
 using openhal::link::now;
 using provider::Gone;
@@ -38,28 +40,6 @@ using surface::Does;
 constexpr std::uint32_t kKeyboard = 1, kPointer = 2, kTouch = 3, kPen = 4;    // devices
 constexpr std::uint64_t kSecond = 1'000'000'000;
 constexpr auto          kAsks = is::maximised | is::whole_screen | is::put_away;
-
-class Bell {
-public:
-    void ring() {
-        {
-            const std::lock_guard held{mutex_};
-            rung_ = true;
-        }
-        changed_.notify_all();
-    }
-    void wait(std::optional<std::uint64_t> due) {
-        std::unique_lock held{mutex_};
-        if (!due) changed_.wait(held, [&] { return rung_; });
-        else if (const auto at = now(); at < *due) changed_.wait_for(held, std::chrono::nanoseconds{*due - at}, [&] { return rung_; });
-        rung_ = false;
-    }
-
-private:
-    std::mutex              mutex_;
-    std::condition_variable changed_;
-    bool                    rung_ { false };
-};
 
 struct Shown {                                                  // a display that was asked for
     std::uint32_t                         number { 0 };         // as a surface there
