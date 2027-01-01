@@ -5,8 +5,8 @@ members = ["modules/letters", "modules/server", "modules/client", "modules/scree
 
 # One version for all of them.
 [workspace.dependencies]
-openlifa.opensal             = { git = "https://github.com/openlifa/opensal.git", rev = "4c9253a78b614943d6d4e928ee49f2ac844dc03b" }
-openlifa.opensal-conformance = { git = "https://github.com/openlifa/opensal.git", rev = "4c9253a78b614943d6d4e928ee49f2ac844dc03b" }
+openlifa.opensal             = { git = "https://github.com/openlifa/opensal.git", rev = "214c69e2db401c81322c978c4357f552e1c38e69" }
+openlifa.opensal-conformance = { git = "https://github.com/openlifa/opensal.git", rev = "214c69e2db401c81322c978c4357f552e1c38e69" }
 
 [workspace.toolchain]
 default = "gcc@16.1.0"
