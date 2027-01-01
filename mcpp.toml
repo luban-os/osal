@@ -43,9 +43,9 @@ osal.far         = { path = "modules/far" }
 osal.screen      = { path = "modules/screen" }
 openlifa.opensal.workspace = true
 openlifa.opensal-conformance.workspace = true
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "1c64a30f6d4209a252e23252e8b392102e39a45d" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "87ba45bba567eb760e8826200e8258999f4196c1" }
 openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "a071ebbdb9cabe7bb658776b93e9c4016d5c4226" }
-openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "1c64a30f6d4209a252e23252e8b392102e39a45d", default-features = false }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "87ba45bba567eb760e8826200e8258999f4196c1", default-features = false }
 mcpplibs.mtest   = "0.11.6"
 
 # The implementation ohal's modules name, for every package of the workspace.
