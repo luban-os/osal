@@ -12,6 +12,7 @@ struct Network {
     std::uint64_t            bytes_a_second { 0 };        // 0: as many as there are
     std::size_t              holds { 1u << 22 };          // what it takes and lets wait, as a system's sockets do
     std::uint32_t            refresh { 0 };               // of the screen beyond it, in thousandths of a picture a second; 0: as it says
+    std::shared_ptr<std::atomic<std::chrono::steady_clock::time_point>> passes {};    // when something was sent or received last, for who asks
 };
 
 // The two ends. `shut` at one is the end of it at both.
@@ -46,6 +47,7 @@ struct Pipe {
             if (how.bytes_a_second) free += std::chrono::nanoseconds{piece.size() * 1'000'000'000 / how.bytes_a_second};
             goes.emplace_back(free + how.each_way, std::vector<std::byte>{piece.begin(), piece.end()});
             waits += piece.size();
+            if (how.passes) *how.passes = Clock::now();
             held.unlock();
             changed.notify_all();
             bytes = bytes.subspan(piece.size());
@@ -68,6 +70,7 @@ struct Pipe {
             n += part.size(), taken += part.size(), waits -= part.size();
             if (taken == piece.size()) goes.pop_front(), taken = 0;
         }
+        if (how.passes) *how.passes = Clock::now();
         held.unlock();
         changed.notify_all();
         return n;

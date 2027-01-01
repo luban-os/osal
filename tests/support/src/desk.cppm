@@ -167,6 +167,7 @@ Desk::Desk(Manner manner, Headless::Options options) : Desk{std::move(manner), o
 Desk::Desk(Manner manner, Headless::Options options, Headless::Options other) : s_{std::make_unique<State>(options, other)} { begins(std::move(manner)); }
 Desk::Desk(Manner manner, Headless::Options options, Network network) : s_{std::make_unique<State>(options, options)} {
     s_->network = network;
+    s_->network->passes = std::make_shared<std::atomic<std::chrono::steady_clock::time_point>>(std::chrono::steady_clock::now());
     begins(std::move(manner));
 }
 void Desk::begins(Manner manner) {
@@ -194,7 +195,11 @@ std::optional<far::Relay::Ended> Desk::relayed(std::chrono::seconds most) {
 }
 // `shown` comes before they see it there: what was drawn is on its way, and is shown sixty times a second.
 void Desk::arrives() {
-    if (s_->network) std::this_thread::sleep_for(s_->network->each_way * 2 + std::chrono::milliseconds{60});
+    if (!s_->network) return;
+    // Nothing more passes: the picture came, and it was said back that it is seen. However long a computer with much to do takes for it.
+    const auto rests = s_->network->each_way * 2 + std::chrono::milliseconds{60};
+    const auto from  = std::chrono::steady_clock::now();
+    for (auto now = from; now < from + std::chrono::seconds{3} && now < std::max(from, s_->network->passes->load()) + rests; now = std::chrono::steady_clock::now()) std::this_thread::sleep_for(std::chrono::milliseconds{5});
 }
 Headless& Desk::person() { return s_->places[s_->at]; }
 bool Desk::goes(bool shown) {
