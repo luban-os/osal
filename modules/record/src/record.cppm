@@ -130,12 +130,13 @@ template <class M> constexpr bool asks = std::same_as<M, surface::Open> || std::
 bool is_asked(const surface::Message& message) {
     return std::visit([]<class M>(const M&) { return asks<M>; }, message);
 }
-// What a person does. A program that is gone before it, or before it asked for something, is not as it was; after all of that it
+// What a person does; that a pointer is over a window is nothing they do. A program that is gone before it, or before it asked for something, is not as it was; after all of that it
 // may end when it likes.
-template <class M> constexpr bool acts = std::same_as<M, surface::Key> || std::same_as<M, surface::Text> || std::same_as<M, surface::Pointer> || std::same_as<M, surface::Wheel>
+template <class M> constexpr bool acts = std::same_as<M, surface::Key> || std::same_as<M, surface::Text> || std::same_as<M, surface::Wheel>
                                       || std::same_as<M, surface::Touch> || std::same_as<M, surface::Pen> || std::same_as<M, surface::Files> || std::same_as<M, surface::Asked>;
 bool is_due(const Said& said) {
     if (said.side == Side::program) return is_asked(said.message) && !std::holds_alternative<surface::Shut>(said.message);
+    if (const auto* const pointer = std::get_if<surface::Pointer>(&said.message)) return pointer->does == surface::Does::presses || pointer->does == surface::Does::lets_go;
     return std::visit([]<class M>(const M&) { return acts<M>; }, said.message);
 }
 

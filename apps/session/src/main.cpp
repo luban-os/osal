@@ -109,7 +109,9 @@ int starts(const cl::ParsedArgs& words, bool again) {
     const auto pace = words.value("pace").value_or("1");
     if (!number(pace)) return wrong(std::format("--pace {}: how many times as fast, more than nothing", pace));
     const auto itself = os::env::image();
-    const auto program = os::env::find_executable(all[1]);
+    // A file that was named, whatever it ends with: a system knows its programs by that, and not an image.
+    const std::filesystem::path named = all[1];
+    const auto program = named.has_parent_path() && std::filesystem::is_regular_file(named, ignored) ? std::optional(named) : os::env::find_executable(all[1]);
     if (!itself || !program) return wrong(std::format("{} is no program", all[1]));
     // Where the other one says that it is there, and how it ended.
     const auto says = std::filesystem::temp_directory_path() / std::format("osal-session-{}-{}", os::process::self().transform([](const auto& p) { return p.id; }).value_or(0), std::chrono::steady_clock::now().time_since_epoch().count());

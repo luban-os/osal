@@ -138,6 +138,7 @@ static UTest Record__AProgramThatDoesOtherwiseIsFound{"Record.AProgramThatDoesOt
     auto early = session->said(), late = session->said();
     early.push_back({.when = early.back().when + 300'000'000, .side = osal::Side::provider, .files = {}, .message = Text{.surface = 1, .typed = true, .text = "x"}});
     late.push_back({.when = late.back().when + 300'000'000, .side = osal::Side::provider, .files = {}, .message = State{.surface = 1, .size = 9, .width = 9, .height = 9}});
+    late.push_back({.when = late.back().when + 1'000'000, .side = osal::Side::provider, .files = {}, .message = Pointer{.surface = 1, .does = Does::comes}});
     const auto gone = again(osal::Session{std::move(early)}).first;
     expect(!gone.has_value() && gone.error().contains("was gone")) << (gone ? "it went on" : gone.error());
     expect(again(osal::Session{std::move(late)}).first.has_value());
@@ -170,7 +171,7 @@ static UTest Record__WhatIsWrittenLaterIsLater{"Record.WhatIsWrittenLaterIsLater
         const auto a = says(ends->first, Title{.surface = 1, .title = "a"}), b = says(shows->second, Shown{1, 1, 1}), c = hears(ends->first), d = hears(shows->second);
     }
     ends->first.reset(), shows->second.reset();    // who is told so on every system
-    (*recorder)->wait();
+    (*recorder)->wait(), recorder->reset();
     const auto session = osal::Session::read(file);
     expect(fatal(session.has_value())) << (session ? "" : session.error());
     expect(session->said().size() == 2u * kEach);
