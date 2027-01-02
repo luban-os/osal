@@ -101,11 +101,17 @@ std::string letters(std::string_view text) {
     return out;
 }
 std::uint32_t letters_before(std::string_view text, std::uint32_t at) { return static_cast<std::uint32_t>(letters(text.substr(0, std::min<std::size_t>(at, text.size()))).size()); }
-// A name is hidden, and what kind of file it is stays: programs go by it.
+// A name is hidden, and what kind of file it is stays: programs go by it. More than five letters or digits are no kind.
 std::string named(const std::string& name) {
     const auto dot = name.rfind('.');
-    return dot == std::string::npos || dot == 0 ? letters(name) : letters(std::string_view(name).substr(0, dot)) + name.substr(dot);
+    if (dot == std::string::npos || dot == 0) return letters(name);
+    const auto kind = std::string_view(name).substr(dot + 1);
+    const auto is_plain = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
+    return kind.empty() || kind.size() > 5 || !std::ranges::all_of(kind, is_plain) ? letters(name) : letters(std::string_view(name).substr(0, dot)) + name.substr(dot);
 }
+template <class M, class... Ms> concept OneOf = (std::same_as<M, Ms> || ...);
+template <class T> constexpr bool is_number = std::is_arithmetic_v<T> || std::is_enum_v<T>;
+template <class T> constexpr bool is_number<std::vector<T>> = is_number<T>;
 
 std::uint64_t length_of(const link::Held& handle) {
     kal_node_info info{};
@@ -144,10 +150,18 @@ surface::Message without_words(surface::Message message) {
             // A key that writes is any: what a person writes can be read of the keys as well. One that is a command stays.
             constexpr std::uint32_t kX = 45;
             if (opensal::keys::written(m.symbol, m.modifiers) > U' ') m.code = kX, m.symbol = (m.modifiers & opensal::mod::shift) ? 'X' : 'x';
-        } else if constexpr (std::same_as<M, surface::Open> || std::same_as<M, surface::Title>) m.title = letters(m.title);
+        } else if constexpr (OneOf<M, surface::Open, surface::Title>) m.title = letters(m.title);    // `name` is the program's own
         else if constexpr (std::same_as<M, surface::Pick>) m.title = letters(m.title), m.name = named(m.name);
         else if constexpr (std::same_as<M, surface::Files>) std::ranges::transform(m.names, m.names.begin(), named);
         else if constexpr (std::same_as<M, surface::File>) m.name = named(m.name);
+        else if constexpr (std::same_as<M, surface::Reader>) m.who = letters(m.who);
+        else if constexpr (std::same_as<M, surface::Speaks>) m.node = letters(m.node);
+        else if constexpr (std::same_as<M, provider::There>) m.device = {.kind = m.device.kind};
+        else if constexpr (OneOf<M, provider::Ended, provider::Gone>) m.reason = letters(m.reason);
+        else if constexpr (std::same_as<M, provider::Refused>) std::ranges::transform(m.reasons, m.reasons.begin(), letters);
+        // Names of parts, of kinds of data and of pointers: a specification's or a program's.
+        else if constexpr (!OneOf<M, provider::Hello, surface::Cursor, surface::Offer, surface::Ask, surface::Give, surface::Drag>)
+            M::members(m, []<class... T>(const T&...) { static_assert((is_number<T> && ...), "a message with a text: whose is it?"); });
     }, message);
     return message;
 }
@@ -160,12 +174,12 @@ struct Recorder::State {
     std::array<std::jthread, 2> passes;
 
     void write(Side side, const link::Received& received) {
-        const auto at = now();
-        auto       message = surface::decode(received.bytes);
+        auto message = surface::decode(received.bytes);
         if (!message) return;    // it goes on, and whoever hears it says what is wrong with it
         const auto bytes = surface::encode(keeps.words ? *message : without_words(*std::move(message)));
         std::vector<std::byte> record;
         const std::lock_guard held{writing};
+        const auto            at = now();    // here, as the other side writes too: what is written later is later
         if (first == 0) first = at;
         put(record, bytes.size(), 4), put(record, at - first, 8), put(record, static_cast<std::uint64_t>(side), 1), put(record, received.handles.size(), 1);
         for (const auto& handle : received.handles) put(record, length_of(handle), 8);
@@ -226,7 +240,7 @@ std::expected<Session, std::string> Session::read(const std::filesystem::path& f
         if (begins + length > bytes.size()) break;    // whoever wrote it ended in the middle
         auto message = surface::decode(bytes.subspan(begins, length));
         if (!message) return std::unexpected(std::format("it has what is no message: {}", message.error()));
-        Said said{.when = number(at + 4, 8), .side = number(at + 12, 1) == 0 ? Side::program : Side::provider, .files = {}, .message = *std::move(message)};
+        Said said{.when = std::max(number(at + 4, 8), out.empty() ? 0 : out.back().when), .side = number(at + 12, 1) == 0 ? Side::program : Side::provider, .files = {}, .message = *std::move(message)};
         for (std::uint64_t i = 0; i < handles; ++i) said.files.push_back(number(at + 14 + i * 8, 8));
         out.push_back(std::move(said));
         at = begins + length;
@@ -302,7 +316,8 @@ private:
     }
     void given(const surface::Frame& f) {
         const auto memory = memories_.find(f.memory);
-        if (how_.given && memory != memories_.end() && f.stride >= f.width * 4 && f.height > 0 && f.offset + std::uint64_t{f.stride} * (f.height - 1) + f.width * 4 <= memory->second->size()) {
+        if (how_.given && memory != memories_.end() && f.stride >= std::uint64_t{f.width} * 4 && f.height > 0 && f.offset <= memory->second->size()
+            && std::uint64_t{f.stride} * (f.height - 1) + std::uint64_t{f.width} * 4 <= memory->second->size() - f.offset) {
             pixels_.resize(std::size_t{f.width} * f.height);
             for (std::uint32_t y = 0; y < f.height; ++y)
                 std::memcpy(pixels_.data() + std::size_t{y} * f.width, memory->second->bytes().data() + f.offset + std::uint64_t{y} * f.stride, std::size_t{f.width} * 4);
@@ -349,6 +364,9 @@ private:
 
 }  // namespace
 
-std::expected<void, std::string> say_again(std::shared_ptr<link::End> program, const Session& session, const Again& how) { return Player{std::move(program), how}.plays(session.said()); }
+std::expected<void, std::string> say_again(std::shared_ptr<link::End> program, const Session& session, const Again& how) {
+    if (!(how.pace > 0) || !std::isfinite(how.pace)) return std::unexpected("a pace is more than nothing");
+    return Player{std::move(program), how}.plays(session.said());
+}
 
 }  // namespace osal

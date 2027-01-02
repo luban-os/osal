@@ -2,6 +2,7 @@
 import std;
 import mcpplibs.mtest;
 import openhal.link;
+import openhal.provider;
 import opensal;
 import opensal.surface;
 import osal.client;
@@ -54,6 +55,12 @@ std::filesystem::path in(std::string_view name) { return std::filesystem::temp_d
 
 // A person at it, and what they saw last.
 Picture a_person(const std::filesystem::path& file) {
+    // What is given to the program, which has it open as long as the person is there.
+    struct Given {
+        std::filesystem::path at;
+        ~Given() { std::error_code ignored; std::filesystem::remove(at, ignored); }
+    } const given{in("secret name.txt")};
+    std::ofstream{given.at} << "what nobody else reads";
     osal::Headless at;
     auto           ends = link::End::pair(), shows = link::End::pair();
     std::jthread   runs{[end = std::move(ends->first)]() mutable { program(std::move(end)); }};
@@ -64,9 +71,7 @@ Picture a_person(const std::filesystem::path& file) {
     expect(fatal(until([&] { return at.windows().size() == 1 && at.windows()[0].frames > 0; })));
     const auto number = at.windows()[0].surface;
     at.writes(number, "Dear Ada, "), at.strikes(number, "Ctrl+S"), at.clicks(number, 100, 60), at.writes(number, "schön");
-    const auto letter = in("secret name.txt");
-    std::ofstream{letter} << "what nobody else reads";
-    at.drops(number, 40, 40, {letter});
+    at.drops(number, 40, 40, {given.at});
     Picture seen;
     const auto whole = until([&] {
         if (auto s = at.sees(number)) seen = {s->width, std::move(s->pixels)};
@@ -78,7 +83,6 @@ Picture a_person(const std::filesystem::path& file) {
     at.closes(number);
     runs.join();
     (*recorder)->wait();
-    std::filesystem::remove(letter);
     return seen;
 }
 
@@ -137,4 +141,46 @@ static UTest Record__AProgramThatDoesOtherwiseIsFound{"Record.AProgramThatDoesOt
     std::ofstream{file, std::ios::binary} << "something else";
     expect(!osal::Session::read(file).has_value());
     std::filesystem::remove(file);
+}};
+static UTest Record__NobodyIsNamed{"Record.NobodyIsNamed", tag{"record"}, clause{"SAL-RECORD"}, [] {
+    const auto of = [](auto message) { return std::get<decltype(message)>(osal::without_words(message)); };
+    expect(of(Reader{.who = "person:ada"}).who == "xxxxxxxxxx");
+    expect(of(Title{.title = "To Ada"}).title == "xxxxxx");
+    expect(of(openhal::provider::Gone{.reason = "no /home/ada"}).reason == "xxxxxxxxxxxx");
+    expect(of(openhal::provider::There{.device = {.id = "7", .name = "Ada's Controller"}}).device.name.empty());
+    // What kind a file is stays, and nothing else that follows a dot.
+    expect(of(Files{.names = {"Ada.txt", "Ada.for Ada", "Ada.letters", "Ada.", ".ada", "Ada.Übung", "a.tar.gz"}}).names
+           == std::vector<std::string>{"xxx.txt", "xxxxxxxxxxx", "xxxxxxxxxxx", "xxxx", "xxxx", "xxxxxxxxx", "xxxxx.gz"});
+    // What names a part or a kind of data is no person's.
+    expect(of(Offer{.types = {"text/plain"}}).types == std::vector<std::string>{"text/plain"});
+}};
+static UTest Record__WhatIsWrittenLaterIsLater{"Record.WhatIsWrittenLaterIsLater", tag{"record"}, clause{"SAL-RECORD"}, [] {
+    const auto file = in("both");
+    auto       ends = link::End::pair(), shows = link::End::pair();
+    auto       recorder = osal::Recorder::between(ends->second, shows->first, file);
+    expect(fatal(recorder.has_value()));
+    constexpr int kEach = 5000;
+    const auto    says = [](std::shared_ptr<link::End> end, auto message) { return std::jthread{[=] { for (int i = 0; i < kEach; ++i) end->send(encode(message)); }}; };
+    const auto    hears = [](std::shared_ptr<link::End> end) { return std::jthread{[=] { for (int i = 0; i < kEach && end->receive(); ++i) {} }}; };
+    {
+        const auto a = says(ends->first, Title{.surface = 1, .title = "a"}), b = says(shows->second, Shown{1, 1, 1}), c = hears(ends->first), d = hears(shows->second);
+    }
+    ends->first->shut(), shows->second->shut();
+    (*recorder)->wait();
+    const auto session = osal::Session::read(file);
+    expect(fatal(session.has_value())) << (session ? "" : session.error());
+    expect(session->said().size() == 2u * kEach);
+    expect(std::ranges::is_sorted(session->said(), {}, &osal::Said::when));
+    // Said by the file itself, not put right as it is read.
+    std::ifstream     bytes{file, std::ios::binary};
+    const std::string all{std::istreambuf_iterator<char>{bytes}, {}};
+    const auto        number = [&](std::size_t at, int of) { std::uint64_t v = 0; for (int i = 0; i < of; ++i) v |= std::uint64_t{static_cast<unsigned char>(all[at + static_cast<std::size_t>(i)])} << (8 * i); return v; };
+    std::uint64_t     last = 0;
+    bool              later = true;
+    for (std::size_t at = all.find('\n') + 1; at + 14 <= all.size(); at += 14 + number(at + 13, 1) * 8 + number(at, 4)) later = later && number(at + 4, 8) >= last, last = number(at + 4, 8);
+    expect(later && last > 0 && last < 60'000'000'000ull);
+    std::filesystem::remove(file);
+
+    auto pair = link::End::pair();
+    for (const double pace : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) expect(!osal::say_again(pair->second, *session, {.pace = pace}).has_value());
 }};
