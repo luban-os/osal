@@ -3,8 +3,9 @@
 [workspace]
 members = ["modules/letters", "modules/server", "modules/client", "modules/screen", "modules/headless", "modules/far", "modules/vulkan", "apps/osal", "apps/letter", "apps/triangle", "tests/support"]
 
-# One version for all of them.
+# One version for all of them. opensal and mvulkan name openhal 0.8.0, which 0.8.1 only adds to: it is the one here.
 [workspace.dependencies]
+openlifa.openhal             = { version = "0.8.1", override = true }
 openlifa.opensal             = { git = "https://github.com/openlifa/opensal.git", rev = "ef3ac7e334fd8d5bfd0b56524e77105a2881640b" }
 openlifa.opensal-conformance = { git = "https://github.com/openlifa/opensal.git", rev = "ef3ac7e334fd8d5bfd0b56524e77105a2881640b" }
 
@@ -43,9 +44,9 @@ osal.far         = { path = "modules/far" }
 osal.screen      = { path = "modules/screen" }
 openlifa.opensal.workspace = true
 openlifa.opensal-conformance.workspace = true
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "0cd3f11674124c0cc34526979ba1a715f59473b8" }
-openlifa.openhal = { git = "https://github.com/openlifa/openhal.git", rev = "18ce93fd553e4cb1d50e197b15509bd5b728b7f6" }
-openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "0cd3f11674124c0cc34526979ba1a715f59473b8", default-features = false }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "ea39af92355908fb488d043da5d48d3470de86bc" }
+openlifa.openhal.workspace = true
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "ea39af92355908fb488d043da5d48d3470de86bc", default-features = false }
 mcpplibs.mtest   = "0.11.6"
 
 # The implementation ohal's modules name, for every package of the workspace.

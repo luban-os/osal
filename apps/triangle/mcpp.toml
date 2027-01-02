@@ -23,7 +23,7 @@ discover = ["tests/*.cpp"]
 [dev-dependencies]
 osal.headless    = { path = "../../modules/headless" }
 osal.server      = { path = "../../modules/server" }
-openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "0cd3f11674124c0cc34526979ba1a715f59473b8", default-features = false }
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "0cd3f11674124c0cc34526979ba1a715f59473b8" }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "ea39af92355908fb488d043da5d48d3470de86bc", default-features = false }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "ea39af92355908fb488d043da5d48d3470de86bc" }
 openlifa.opensal.workspace = true
 mcpplibs.mtest   = "0.11.6"
