@@ -12,8 +12,8 @@ kind = "lib"
 [dependencies]
 openlifa.opensal.workspace = true
 openlifa.openhal.workspace = true
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "ea39af92355908fb488d043da5d48d3470de86bc" }
-openhal.client   = { git = "https://github.com/luban-os/ohal.git", rev = "ea39af92355908fb488d043da5d48d3470de86bc" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "705c7b2b8362f422b9c7443a275fdcf60f681643" }
+openhal.client   = { git = "https://github.com/luban-os/ohal.git", rev = "705c7b2b8362f422b9c7443a275fdcf60f681643" }
 
 [build]
 sources = ["src/*.cppm"]
