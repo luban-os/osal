@@ -20,6 +20,10 @@ program outlives it. One that breaks breaks no other's windows.
 - **`headless` is a `Stage` in memory**, by ohal's displays of memory, with a person who is a program. Tests use it, and so does who uses
   a program by its windows without a screen: an agent.
 
+- **`record` is between the two, and no rule of either.** What a program says and is told is all that happened to its windows, so a file of
+  it is a whole account, and saying it again needs no display. It is a tool's (`osal-session`): what people run has nothing of it. Played, each
+  thing is told at its time, after the program has asked for as much as it had then; where it was at rest then, once it is at rest.
+
 ## Where a program is seen
 
 The state of its windows is `server`'s, and not the displays'. So a program can change its `Stage` while it runs, or have none

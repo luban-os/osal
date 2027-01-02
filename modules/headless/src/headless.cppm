@@ -190,9 +190,11 @@ bool Headless::strikes(std::uint32_t surface, std::string_view chord) {
     const auto what = opensal::keys::chord_of(chord);
     const auto key = what ? opensal::keys::stroke_of(what->symbol) : std::nullopt;
     if (!key || !shape(surface)) return false;
+    // `Ctrl+S` is how the key is called: Shift is held where it is said, or where a character asks for it and no command does.
+    const bool is_called = (what->symbol >= 'A' && what->symbol <= 'Z') && what->modifiers & (opensal::mod::ctrl | opensal::mod::alt | opensal::mod::super);
     std::vector<std::uint32_t> held;
     for (const auto& [m, code] : {std::pair{opensal::mod::ctrl, 29u}, {opensal::mod::alt, 56u}, {opensal::mod::super, 125u}, {opensal::mod::altgr, 100u}, {opensal::mod::shift, 42u}})
-        if (what->modifiers & m || (m == opensal::mod::shift && key->shift)) held.push_back(code);
+        if (what->modifiers & m || (m == opensal::mod::shift && key->shift && !is_called)) held.push_back(code);
     for (const auto code : held) keys(surface, code, true);
     keys(surface, key->code, true), keys(surface, key->code, false);
     for (const auto code : held | std::views::reverse) keys(surface, code, false);

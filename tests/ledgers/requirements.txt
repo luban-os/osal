@@ -22,6 +22,10 @@ SAL-SUBJECT
 # chosen and nothing that says where it lies, also of another device; where no handle passes it is not asked to save (8.7, 8.8)
 SAL-PICK
 
+# what a program and who shows it say is kept in a file, without a word of what a person wrote, and said again to a program, which then
+# draws the same; one that does something else is found
+SAL-RECORD
+
 # a program that does not answer a person who closes its window can be ended by them (3.7)
 SAL-CLOSE
 

@@ -34,7 +34,7 @@ jobs:
         run: |
           for arch in x86_64 aarch64; do
             # And what a program that is an image takes for its own.
-            mcpp build -p apps/osal -p apps/letter -p apps/triangle -p modules/headless --target "$arch-openkal"
+            mcpp build -p apps/osal -p apps/letter -p apps/session -p apps/triangle -p modules/headless --target "$arch-openkal"
             mkdir -p "images/$arch"
             find "target/$arch-openkal" -path '*/bin/*.oke' -exec cp {} "images/$arch/" \;
           done

@@ -1,0 +1,18 @@
+# osal.record: what a program and whoever shows its windows say to each other, written into a file as it passes, and said again to a program.
+[package]
+namespace   = "osal"
+name        = "record"
+version     = "0.1.0"
+description = "A program's conversation about its windows, kept in a file and said again"
+license     = "Apache-2.0"
+
+[targets.record]
+kind = "lib"
+
+[dependencies]
+openlifa.opensal.workspace = true
+openlifa.openhal.workspace = true
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "705c7b2b8362f422b9c7443a275fdcf60f681643" }
+
+[build]
+sources = ["src/*.cppm"]

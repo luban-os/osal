@@ -2,7 +2,7 @@
 # osal's rules, checked on every push before the builds:
 #   systems  nothing here is any system's: no header but Vulkan's, no preprocessor, no source or dependency that a manifest has for one system
 #   layers   a module imports the standard library, openkal, openhal, opensal and osal's own: never xlings, Luban or a desktop; what
-#            Vulkan draws in, mvulkan as well
+#            Vulkan draws in, mvulkan as well; the tool that starts programs, what starts them and reads its words
 #   layout   a package says what it is in a README.md; a README has at most 50 lines
 #   privacy  nothing identifies a person; `privacy-ok: <why>` for a line that must
 set -euo pipefail
@@ -17,7 +17,7 @@ hits="$(git ls-files '*/mcpp.toml' | xargs grep -nE '^\[target\.|^\[feature' || 
 
 hits="$(git ls-files '*.cpp' '*.cppm' | xargs grep -nE '^[[:space:]]*(export[[:space:]]+)?import[[:space:]]+' \
         | grep -vE 'import[[:space:]]+(std|openkal(\.[a-z_]+)*|openhal(\.[a-z_]+)*|opensal(\.[a-z_]+)*|osal(\.[a-z_]+)*);' | grep -vE '^(tests|apps/[a-z]+/tests)/[^:]+:[0-9]+:import mcpplibs\.' \
-        | grep -vE '^(modules/vulkan|apps/triangle)/[^:]+:[0-9]+:(export )?import luban\.mvulkan;$' || true)"
+        | grep -vE '^(modules/vulkan|apps/triangle)/[^:]+:[0-9]+:(export )?import luban\.mvulkan;$' | grep -vE '^apps/session/[^:]+:[0-9]+:import mcpplibs\.(cmdline|os\.(env|process));$' || true)"
 [[ -z "$hits" ]] || wrong "layers: a module of neither the standard library, openkal, openhal, opensal nor osal:" "$hits"
 
 while IFS= read -r file; do

@@ -95,6 +95,30 @@ auto relay = osal::far::Relay::upon(*osal::link::reach("OPENSAL", "osal", words)
 A stream that breaks ends neither. The program is seen nowhere and goes on; its windows stay for five minutes, without colours, and are told
 nothing. Another stream takes the place of the first: `upon` at one end, `take` at the other.
 
+## What happened, again
+
+A program with windows is told everything by opensal, so what it was told is all that happened to it. `osal-session` writes that into a
+file, and tells it to the program again on any machine, without a display and with nobody at it:
+
+```bash
+osal-session record slow.session -- ./letter                       # a person uses it
+osal-session play slow.session --seen before -- ./letter           # the same happens again; its last pictures are before/<surface>.png
+osal-session play slow.session --seen after -- ./letter-changed    # and to another build of it
+```
+
+The program is told each thing at the time it was told it, but not before it has asked for as much as it had then, and where it was at rest then,
+not before it is. Where it does something else, `play` ends with 4 and says where the two part; with 2 where it could not be played; otherwise with
+the program's own status. A program whose picture follows from its windows alone draws the same pictures
+each time; one that goes by the clock, by chance or by other files does as far as those are the same.
+
+The file has no word a person wrote, copied or chose: a text is as many `x` as it had letters, a key that writes is `x`, a file is as long as it
+was and its name hidden but for its ending (`.txt`), and who reads the program is as many `x`. Shortcuts, the pointer, sizes, and when each thing
+was done are as they were. So a program that is commanded by letters alone, as some editors are, is told `x` for them and does something else.
+
+Another program that the first one starts has a session of its own, `slow.session.2`, and is played by it.
+
+`osal.record` is the same for a program's own tests: `Recorder::between`, `Session::read`, `say_again`.
+
 ## What cannot be yet
 
 | | Why |
