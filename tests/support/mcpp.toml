@@ -14,9 +14,9 @@ osal.server      = { path = "../../modules/server" }
 osal.far        = { path = "../../modules/far" }
 osal.headless    = { path = "../../modules/headless" }
 openlifa.opensal.workspace = true
-openlifa.openhal = "0.8.0"
+openlifa.openhal.workspace = true
 openlifa.opensal-conformance.workspace = true
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "c8bc2b04fceb1ad530796069cf1273b36861ca50" }
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "705c7b2b8362f422b9c7443a275fdcf60f681643" }
 mcpplibs.openkal = ">=0.27.1, <0.28.0"
 mcpplibs.mtest   = "0.11.6"
 

@@ -102,6 +102,7 @@ constexpr std::uint32_t kMostSide = 16384, kMostIcon = 1024;
 constexpr auto kAsks = dis::maximised | dis::whole_screen | dis::put_away;    // what a program may ask of these
 constexpr auto kOutside = static_cast<std::uint32_t>(-static_cast<std::int32_t>(opensal::fine(1)));    // of a surface, where a button that is let go presses nothing
 constexpr std::uint64_t kSecond = 1'000'000'000, kAnswers = 5 * kSecond, kNamed = 5 * kSecond, kAsksPaste = 15 * kSecond;
+constexpr std::uint64_t kTheirs = 1ull << 63;    // the first number of a reader the displays bring: others are numbered by who brings them
 constexpr std::string_view kLetsGo = "ctrl+alt+esc";
 
 // A picture that is laid again where the program comes to be shown.
@@ -163,6 +164,12 @@ struct There {
 struct Awaited {
     std::uint64_t number { 0 }, theirs { 0 };
     std::string   type;
+};
+// What a person is asked to choose for a window: the program's number, and the displays'.
+struct Picked {
+    std::uint64_t number { 0 };
+    std::uint32_t surface { 0 };
+    std::uint64_t theirs { 0 };
 };
 
 // A display of this side's own, which lies upon one of the program's. Its number is beyond those a program may use.
@@ -320,9 +327,11 @@ public:
         std::vector<std::string> mine;
         for (const auto p : {part::surface, part::popup, part::picture, part::lock, part::grab, part::touch, part::pen}) mine.emplace_back(p);
         if (manner_.confined.empty()) mine.emplace_back(part::border);
-        if (manner_.readers) mine.emplace_back(part::subject);
-        for (const auto& [theirs, ours] : {std::pair{display::part::text, part::text}, {display::part::exchange, part::clipboard}, {display::part::drop, part::drop}})
+        if (manner_.readers || has(display::part::subject)) mine.emplace_back(part::subject);
+        for (const auto& [theirs, ours] : {std::pair{display::part::text, part::text}, {display::part::exchange, part::clipboard}, {display::part::drop, part::drop}, {display::part::pick, part::pick}})
             if (has(theirs)) mine.emplace_back(ours);
+        // No handle upon a place comes from another device.
+        if (has(display::part::pick) && (manner_.showing || !has(provider::kFar))) mine.emplace_back(part::save);
         parts_ = link::Parts{std::move(mine), manner_.parts};
         auto hello = link::hello({opensal::kInterface}, parts_);
         if (stage_) hello.memory_unit = std::max(hello.memory_unit, stage_->memory_unit()), writes_ = std::ranges::contains(stage_->parts(), display::part::text);
@@ -441,6 +450,7 @@ private:
 
         no_paste();
         for (const auto& a : std::exchange(awaited_, {})) say(Give{a.number, a.type, false, 0});
+        for (const auto& p : std::exchange(picked_, {})) say(Files{p.number, {}, false});
         if (over_) say(Offer{.place = Place::over, .number = over_->number, .surface = over_on_});
         over_.reset(), dropped_.reset(), asked_.clear(), mine_ = {};
         clipboard_ = told_of_ ? There{.number = ++last_there_} : There{};    // what was told of is not there any more
@@ -487,6 +497,7 @@ private:
     void open(const Surface& s) {
         lay(display::Open{.display = display_of(s.number), .title = titled(s), .width = s.width, .height = s.height, .framed = s.bordered,
                           .as = !s.of ? display::As::window : s.modal ? display::As::modal : display::As::dialog, .of = s.of ? display_of(s.of) : 0});
+        if (spoken_.contains(s.number)) means(s.number);
     }
     // A surface has its display at the other place: it is given all that it had.
     void settles(Surface& s) {
@@ -527,6 +538,17 @@ private:
     void take(const Speaks& s, Handles&) {
         if (!parts_.states(part::subject)) return;
         if (s.protocol.size() > 256 || s.node.size() > 1024) throw Misfit{"what a program speaks has no such name"};
+        if (s.protocol.empty()) {
+            protocol_.clear();
+            for (const auto& [number, node] : std::exchange(spoken_, {})) means(number);
+        } else if (!s.surface || at(s.surface)) {
+            // A program speaks one protocol: with another, every picture of it is told of anew.
+            const bool other = std::exchange(protocol_, s.protocol) != s.protocol;
+            if (s.surface) spoken_[s.surface] = s.node;
+            for (const auto& [number, node] : spoken_)
+                if (other || number == s.surface) means(number);
+        }
+        if (!manner_.readers) return;
         auto& readers = *manner_.readers->state();
         {
             const std::lock_guard held{readers.mutex};
@@ -538,6 +560,17 @@ private:
             }
         }
         if (readers.changed) readers.changed();
+    }
+    // A person who cannot see has their system read to them (openhal 6.19): it is told what each picture is of, ...
+    void means(std::uint32_t number) {
+        if (!stage_ || !std::ranges::contains(stage_->parts(), display::part::subject)) return;
+        const auto spoken = spoken_.find(number);
+        lay(display::Speaks{.display = display_of(number), .protocol = spoken == spoken_.end() ? std::string() : protocol_, .node = spoken == spoken_.end() ? std::string() : spoken->second});
+    }
+    // ... and who reads there is brought to the program, as the person at the displays. What passes is theirs and the program's.
+    void on(const display::Reader& reader, Handles& handles) {
+        if (handles.size() != 1 || reader.protocol.empty() || reader.protocol != protocol_) return;
+        say(Reader{.number = kTheirs + ++last_reader_, .protocol = reader.protocol, .who = "person", .most = static_cast<May>(reader.most)}, handles);
     }
     bool brings() {
         if (!manner_.readers) return false;
@@ -653,7 +686,9 @@ private:
             if (s.of == number) with.push_back(n);
         for (const auto n : with) goes(n, "what it was of has gone", false);
         withdraw([&](const Own& o) { return o.of == number; });
-        surfaces_.erase(number);
+        for (const auto& p : picked_) if (p.surface == number) say(Files{p.number, {}, false});
+        std::erase_if(picked_, [&](const Picked& p) { return p.surface == number; });
+        surfaces_.erase(number), spoken_.erase(number);
         if (!gone && stage_) ++leaving_[display_of(number)];
         if (typed_to_ == number) typed_to_ = 0;
         if (pointed_ == number) pointed_ = 0;
@@ -749,8 +784,10 @@ private:
     }
 
     // What a person reads there: where a confined program runs first, which nothing the program says can push aside.
+    // What a program says of itself, with the name of where it runs where a person is to know that.
+    std::string named(const std::string& title) const { return manner_.confined.empty() ? title : std::format("[{}] {}", manner_.confined, title); }
     std::string titled(const Surface& s) const {
-        std::string title = manner_.confined.empty() ? s.title : std::format("[{}] {}", manner_.confined, s.title);
+        std::string title = named(s.title);
         if (s.silent) title += " (it does not answer: close it again to end it)";
         return title;
     }
@@ -865,6 +902,33 @@ private:
         lay(display::Give{g.number, g.type, there, there ? g.bytes : 0}, there ? std::span<const link::Held>(handles) : std::span<const link::Held>{});
     }
     void take(const Drag&, Handles&) {}    // the part is not stated: no provider of displays can yet
+    // What a program says where a system asks a person: one line, and no longer than such a place has.
+    static std::string one_line(std::string text) {
+        constexpr std::size_t kMost = 200;
+        for (auto& c : text) if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) c = ' ';
+        if (text.size() > kMost) {
+            auto end = kMost;
+            while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80) --end;    // whole characters
+            text.resize(end);
+        }
+        return text;
+    }
+    bool asks(What what) const {
+        if (!stage_) return false;
+        const auto parts = stage_->parts();
+        const bool place = what == What::directory || what == What::save;
+        return std::ranges::contains(parts, display::part::pick) && (!place || (parts_.states(part::save) && !std::ranges::contains(parts, provider::kFar)));
+    }
+    // A person is asked by the system the displays are of, in its own chooser, one thing at a time for a window.
+    void take(const Pick& p, Handles&) {
+        if (p.number < kPicked) throw Misfit{"a pick has a number that is an offer's"};
+        if (!parts_.states(part::pick)) return;
+        const bool asked = std::ranges::contains(picked_, p.surface, &Picked::surface);
+        if (!at(p.surface) || asked || !acts_.counts(p.act, now()) || !asks(p.what)) return say(Files{p.number, {}, false});
+        picked_.push_back({p.number, p.surface, kPicked + ++last_pick_});
+        lay(display::Pick{.number = picked_.back().theirs, .display = display_of(p.surface), .what = static_cast<display::What>(p.what),
+                          .title = named(one_line(p.title)), .name = one_line(p.name.substr(p.name.find_last_of("/\\") + 1)), .endings = p.endings});
+    }
 
     template <class M> void take(const M&, Handles&) { throw Misfit{std::format("a program says no message {}", M::kNumber)}; }
 
@@ -996,6 +1060,11 @@ private:
         if (const auto number = answers(g.number, g.type)) say(Give{*number, g.type, g.there, g.bytes}, handles);
     }
     void on(const display::Files& f, Handles& handles) {
+        if (const auto picked = std::ranges::find(picked_, f.number, &Picked::theirs); picked != picked_.end()) {
+            const auto number = picked->number;
+            if (!f.more) picked_.erase(picked);
+            return say(Files{number, f.names, f.more}, handles);
+        }
         if (const auto number = answers(f.number, kFiles, f.more)) say(Files{*number, f.names, f.more}, handles);
     }
 
@@ -1262,6 +1331,11 @@ private:
     std::vector<Awaited>                   awaited_;
     std::vector<std::pair<std::uint64_t, std::string>> asked_;       // of the program, and not given yet
     std::optional<Ask>                     asks_paste_;
+    std::vector<Picked>                    picked_;                  // what a person is asked to choose, and has not yet
+    std::uint64_t                          last_pick_ { 0 };
+    std::string                            protocol_;                // what the program speaks, and of which node each surface is the picture
+    std::map<std::uint32_t, std::string>   spoken_;
+    std::uint64_t                          last_reader_ { 0 };
     std::map<std::uint32_t, Own>           own_;
     std::map<std::uint32_t, std::uint32_t> keys_down_;               // and the surface that each was told to
     bool                                   writes_ { true };         // the displays have an input method

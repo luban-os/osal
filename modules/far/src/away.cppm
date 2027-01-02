@@ -78,8 +78,9 @@ public:
 
     std::vector<std::string> parts() const override {
         std::vector<std::string> all{std::string(display::part::hosted), std::string(display::part::pointers), std::string(input::part::input), std::string(input::part::layout)};
-        for (const auto& [theirs, ours] : {std::pair{part::text, display::part::text}, {part::clipboard, display::part::exchange}, {part::drop, display::part::drop}})
+        for (const auto& [theirs, ours] : {std::pair{part::text, display::part::text}, {part::clipboard, display::part::exchange}, {part::drop, display::part::drop}, {part::pick, display::part::pick}})
             if (does(theirs)) all.emplace_back(ours);
+        all.emplace_back(provider::kFar);
         return all;
     }
     bool copies() const override { return true; }
@@ -273,6 +274,14 @@ private:
     void asks(const display::Ask& a) {
         // What pastes is what a person pressed last to do so; where that is long past, whatever they pressed last.
         line_.say(surface::Ask{a.number, a.type, now() - pasted_at_ < 5 * kSecond ? pastes_ : act_});
+    }
+
+    // They choose among the files that are there.
+    void asks(const display::Pick& p) {
+        const auto* const s = at(p.display);
+        if (!s || !does(part::pick)) return display::say_files(*talk_, p.number, {});
+        picked_[surface::kPicked | p.number] = p.number;
+        line_.say(surface::Pick{.number = surface::kPicked | p.number, .surface = s->number, .act = act_, .what = static_cast<surface::What>(p.what), .title = p.title, .name = p.name, .endings = p.endings});
     }
 
     // ── what a person does there, as the devices of a display would say it ──
@@ -472,7 +481,8 @@ private:
             }
         }
         if (f.more) return;
-        display::say_files(*talk_, f.number, given_);
+        const auto picked = picked_.extract(f.number);
+        display::say_files(*talk_, picked ? picked.mapped() : f.number, given_);
         for (const auto& path : std::exchange(given_, {})) std::filesystem::remove_all(path.parent_path(), ignored);
     }
 
@@ -490,6 +500,7 @@ private:
     std::vector<Event>                     lies_;           // and where
     double                                 right_ { 0 }, down_ { 0 };
     std::uint64_t                          act_ { 0 }, pastes_ { 0 }, pasted_at_ { 0 };
+    std::map<std::uint64_t, std::uint64_t> picked_;                  // by the number said there, that of who asked
     std::vector<std::filesystem::path>     given_;
     Line                                   line_;           // last: its threads are gone before the rest
 };

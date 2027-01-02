@@ -142,7 +142,7 @@ struct Relay::State {
         line = std::make_unique<Line>(std::move(way), [this] { ring(); });
         auto hello = surfaces->hello();
         hello.interfaces = {std::string(opensal::kInterface)};
-        std::erase_if(hello.parts, [](const std::string& p) { return p == part::subject || p == part::drag || p == part::far; });
+        std::erase_if(hello.parts, [](const std::string& p) { return p == part::subject || p == part::drag || p == part::save || p == part::far; });
         hello.parts.emplace_back(part::far);
         say(std::move(hello));
         for (auto& [n, one] : all) one.again = false;
@@ -296,6 +296,11 @@ struct Relay::State {
     void take(const surface::Drag&, Content) {}
     void take(const surface::Stay&, Content) {}    // said here already
     void take(const surface::Speaks&, Content) {}
+    // Files go to the program by what they hold (10.5), and nothing that it would write comes back.
+    void take(const surface::Pick& p, Content) {
+        if (p.what == surface::What::directory || p.what == surface::What::save) say(surface::File{.number = p.number});
+        else surfaces->say(p);
+    }
     template <class M> void take(const M& m, Content) {
         constexpr bool passes = std::same_as<M, surface::Title> || std::same_as<M, surface::Limits> || std::same_as<M, surface::Resize> || std::same_as<M, surface::Become>
                              || std::same_as<M, surface::Areas> || std::same_as<M, surface::Menu> || std::same_as<M, surface::Hold>

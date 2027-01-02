@@ -29,6 +29,7 @@ public:
     std::optional<surface::Message> receive(std::chrono::nanoseconds most);
     // And opensal's, of a person.
     std::vector<std::string> contents() const;
+    std::vector<link::Held>  takes();                                           // the handles that came with the last message
     void gives(std::uint64_t number, const std::string& type, const std::string& what);
     bool types(std::uint32_t surface, std::uint32_t code, bool down);
     bool points(std::uint32_t surface, double x, double y);
@@ -42,6 +43,14 @@ public:
     bool copies(const std::string& type, const std::string& what);
     std::optional<std::string> pastes(const std::string& type);
     bool drops(std::uint32_t surface, double x, double y, const std::string& name, const std::string& what);
+    // One who chooses files where the system asks them to.
+    void chooses(const std::vector<std::pair<std::string, std::string>>& files);
+    void ponders(bool on);
+    std::size_t was_asked() const;
+    std::string was_offered() const;
+    std::string was_told() const;                                               // the title of what they chose in
+    bool writes_chosen(const std::string& words);
+    std::string chosen_holds() const;
     std::optional<opensal::conformance::Sight> sees(std::uint32_t surface);
 
     // One who reads the program's subject (Manner::readers), and what passes between the two.
@@ -92,6 +101,23 @@ struct Desk::State {
     std::vector<std::shared_ptr<link::Shared>> made;
     std::vector<link::Held>                    came;
     std::filesystem::path                      files;
+    std::filesystem::path in_files(const std::string& name) {
+        if (files.empty()) {
+            static std::atomic<int> made{0};
+            files = std::filesystem::temp_directory_path() / std::format("osal-desk-{}-{}", std::chrono::steady_clock::now().time_since_epoch().count(), ++made);
+            std::filesystem::create_directories(files);
+        }
+        return files / name;
+    }
+    struct Chooser {
+        std::mutex                         mutex;
+        std::condition_variable            decides;
+        bool                               ponders { false };
+        std::size_t                        asked { 0 };
+        std::string                        offered, title;
+        std::vector<std::filesystem::path> files;
+    };
+    std::shared_ptr<Chooser>                   chooser { std::make_shared<Chooser>() };
     std::future<Ended>                         serves;
     std::shared_ptr<Readers>                   readers;
     std::shared_ptr<Showing>                   showing;
@@ -273,6 +299,8 @@ std::optional<surface::Message> Desk::receive(std::chrono::nanoseconds most) {
     return *std::move(message);
 }
 
+std::vector<link::Held> Desk::takes() { return std::exchange(s_->came, {}); }
+
 std::vector<std::string> Desk::contents() const {
     std::vector<std::string> all;
     for (const auto& held : s_->came) {
@@ -307,13 +335,40 @@ std::optional<std::string> Desk::pastes(const std::string& type) {
     return bytes ? std::optional(std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size())) : std::nullopt;
 }
 bool Desk::drops(std::uint32_t surface, double x, double y, const std::string& name, const std::string& what) {
-    if (s_->files.empty()) {
-        static std::atomic<int> made{0};
-        s_->files = std::filesystem::temp_directory_path() / std::format("osal-desk-{}-{}", std::chrono::steady_clock::now().time_since_epoch().count(), ++made);
-        std::filesystem::create_directories(s_->files);
-    }
-    std::ofstream{s_->files / name, std::ios::binary} << what;
-    return person().drops(surface, x, y, {s_->files / name});
+    const auto path = s_->in_files(name);
+    std::ofstream{path, std::ios::binary} << what;
+    return person().drops(surface, x, y, {path});
+}
+void Desk::chooses(const std::vector<std::pair<std::string, std::string>>& files) {
+    std::vector<std::filesystem::path> paths;
+    for (const auto& [name, what] : files) std::ofstream{paths.emplace_back(s_->in_files(name)), std::ios::binary} << what;
+    const std::lock_guard held{s_->chooser->mutex};
+    s_->chooser->files = std::move(paths);
+    for (auto& place : s_->places)
+        place.displays().chooses([chooser = s_->chooser](const display::Pick& p) {
+            std::unique_lock held{chooser->mutex};
+            ++chooser->asked, chooser->offered = p.name, chooser->title = p.title;
+            chooser->decides.wait(held, [&] { return !chooser->ponders; });
+            return chooser->files;
+        });
+}
+void Desk::ponders(bool on) {
+    { const std::lock_guard held{s_->chooser->mutex}; s_->chooser->ponders = on; }
+    s_->chooser->decides.notify_all();
+}
+std::size_t Desk::was_asked() const { const std::lock_guard held{s_->chooser->mutex}; return s_->chooser->asked; }
+std::string Desk::was_offered() const { const std::lock_guard held{s_->chooser->mutex}; return s_->chooser->offered; }
+std::string Desk::was_told() const { const std::lock_guard held{s_->chooser->mutex}; return s_->chooser->title; }
+bool Desk::writes_chosen(const std::string& words) {
+    if (s_->came.empty()) return false;
+    const kal_file file{s_->came.front().file()};
+    return kal_fs_write_at(file, words.data(), words.size(), 0) == words.size() && kal_fs_truncate(file, words.size()) == kal_ok;
+}
+std::string Desk::chosen_holds() const {
+    const std::lock_guard held{s_->chooser->mutex};
+    if (s_->chooser->files.empty()) return {};
+    std::ifstream file{s_->chooser->files.front(), std::ios::binary};
+    return std::string{std::istreambuf_iterator<char>{file}, {}};
 }
 std::optional<opensal::conformance::Sight> Desk::sees(std::uint32_t surface) {
     arrives();
@@ -326,6 +381,6 @@ std::optional<Ended> Desk::ended(std::chrono::seconds most) {
     return s_->serves.get();
 }
 
-static_assert(opensal::conformance::Harness<Desk> && opensal::conformance::Elsewhere<Desk>);
+static_assert(opensal::conformance::Harness<Desk> && opensal::conformance::Elsewhere<Desk> && opensal::conformance::Chooses<Desk>);
 
 }  // namespace osal

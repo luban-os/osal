@@ -14,10 +14,10 @@ kind = "lib"
 osal.server      = { path = "../server" }
 osal.client      = { path = "../client" }
 openlifa.opensal.workspace = true
-openlifa.openhal = "0.8.0"
-openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "c8bc2b04fceb1ad530796069cf1273b36861ca50" }
-openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "c8bc2b04fceb1ad530796069cf1273b36861ca50", default-features = false }
-openhal.far      = { git = "https://github.com/luban-os/ohal.git", rev = "c8bc2b04fceb1ad530796069cf1273b36861ca50" }
+openlifa.openhal.workspace = true
+openhal.link     = { git = "https://github.com/luban-os/ohal.git", rev = "705c7b2b8362f422b9c7443a275fdcf60f681643" }
+openhal.display  = { git = "https://github.com/luban-os/ohal.git", rev = "705c7b2b8362f422b9c7443a275fdcf60f681643", default-features = false }
+openhal.far      = { git = "https://github.com/luban-os/ohal.git", rev = "705c7b2b8362f422b9c7443a275fdcf60f681643" }
 
 [build]
 sources = ["src/*.cppm"]

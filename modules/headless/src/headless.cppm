@@ -16,6 +16,7 @@ public:
         std::uint32_t width { 1920 }, height { 1080 };                         // of the screen they are upon, in device pixels
         bool          paced { true };                                           // a frame is shown sixty times a second at most
         std::uint64_t most_pixels { 1ull << 26 };                               // of all its surfaces together, which are held here
+        std::vector<std::string> read_in { "openmui.tree@0.1" };                // the protocols in which who cannot see has them read
     };
     Headless();
     explicit Headless(Options options);
@@ -109,7 +110,7 @@ std::optional<std::u32string> characters(std::string_view s) {
 }  // namespace
 
 Headless::Headless(Options options)
-    : options_{options}, displays_{{.lends = true, .density = options.density, .screen_width = options.width, .screen_height = options.height, .paced = options.paced, .most_pixels = options.most_pixels}} {}
+    : options_{options}, displays_{{.lends = true, .density = options.density, .screen_width = options.width, .screen_height = options.height, .paced = options.paced, .most_pixels = options.most_pixels, .read_in = options.read_in}} {}
 Headless::Headless() : Headless{Options{}} {}
 Headless::~Headless() = default;
 

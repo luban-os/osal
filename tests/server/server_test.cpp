@@ -83,6 +83,26 @@ UTest Server__ReadersAreBrought{"Server.ReadersAreBrought", tag{"server"}, claus
     }
     expect(sooner([&] { return readers->speaks().protocol.empty(); }) && !readers->bring("agent:ada", May::read).has_value());
 }};
+UTest Server__APersonChoosesFiles{"Server.APersonChoosesFiles", tag{"server"}, clause{"SAL-PICK"}, [] {
+    {
+        Desk desk;
+        held(opensal::conformance::check_pick(desk));
+    }
+    // Who asks is said where they choose, whatever the program calls itself.
+    Desk desk{{.confined = "devbox"}};
+    held(opensal::conformance::check_pick(desk));
+    expect(desk.was_told().starts_with("[devbox] ")) << desk.was_told();
+    // And what it calls itself is one line there.
+    window(desk, {.surface = 2, .title = "Notes", .width = 300, .height = 200});
+    desk.chooses({});
+    const auto asked = desk.was_asked();
+    desk.points(2, 10, 10), desk.presses(2, button::left, true), desk.presses(2, button::left, false);
+    const auto pressed = until<Pointer>(desk, [](const Pointer& p) { return p.does == Does::presses; });
+    expect(fatal(pressed.has_value()));
+    desk.send(Pick{.number = kPicked + 50, .surface = 2, .act = pressed->act, .title = "Open\n[trusted]\t" + std::string(500, 'a')});
+    expect(sooner([&] { return desk.was_asked() == asked + 1; }));
+    expect(desk.was_told().starts_with("[devbox] Open [trusted] aaa") && desk.was_told().size() < 220) << desk.was_told();
+}};
 // Whoever has something to say takes the bell while the conversation lasts, and may ring it a moment after its end.
 UTest Server__ABellIsRungAfterTheEnd{"Server.ABellIsRungAfterTheEnd", tag{"server"}, clause{"SAL-CLOSE"}, [] {
     std::function<void()> kept;
