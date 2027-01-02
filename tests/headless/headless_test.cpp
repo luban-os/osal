@@ -92,6 +92,9 @@ UTest Headless__ASystemReadsAProgramToAPerson{"Headless.ASystemReadsAProgramToAP
     desk.send(Open{.surface = 2, .title = "two", .width = 64, .height = 48});
     desk.send(Speaks{.protocol = protocol, .surface = 2, .node = "other"});
     expect(sooner([&] { return said(2).has_value(); }) && said(2)->node == "other");
+    // It speaks otherwise from now on: both are told of so, and a reader of the new kind is brought.
+    desk.send(Speaks{.protocol = "another.tree@2", .surface = 2, .node = "other"});
+    expect(sooner([&] { return said(1) && said(1)->protocol == "another.tree@2" && said(2) && said(2)->protocol == "another.tree@2"; }) && said(1)->node == "main");
     desk.send(Speaks{.protocol = "", .surface = 0});
     expect(sooner([&] { return !said(1).has_value() && !said(2).has_value(); })) << "a program that means nothing any more is not read";
 }};
@@ -126,14 +129,50 @@ UTest Headless__WhatAPersonChoseIsUsedByItsHandle{"Headless.WhatAPersonChoseIsUs
     expect(fatal(all && all->directory() && !all->read()));
     const auto within = all->entries();
     expect(fatal(within && within->size() == 3)) << (within ? std::to_string(within->size()) : within.error());
-    expect((*within)[0].name() == "a.txt" && (*within)[0].read() == "" && (*within)[1].read() == "what it holds, and more" && (*within)[2].directory());
-    expect(!(*within)[1].write("changed")) << "a directory is only to be read";
+    expect((*within)[0].name == "a.txt" && !(*within)[0].directory && (*within)[1].name == "b.txt" && (*within)[2].name == "within" && (*within)[2].directory);
+    const auto held = all->open("b.txt");
+    expect(fatal(held.has_value()));
+    expect(held->read() == "what it holds, and more" && !held->read(4)) << "no more than is asked for";
+    expect(all->open("a.txt").value().read() == "" && all->open("within").value().directory() && !all->open("nothing") && !held->open("b.txt"));
+    expect(!held->write("changed")) << "a directory is only to be read";
 
     const auto saved = chosen(What::save, at / "b.txt");
     expect(fatal(saved && !saved->directory()));
     expect(saved->write("short") && !saved->entries());
     std::ifstream file{at / "b.txt"};
     expect(std::string{std::istreambuf_iterator<char>{file}, {}} == "short");
+}};
+
+UTest Headless__ADirectoryIsToldWhole{"Headless.ADirectoryIsToldWhole", tag{"headless"}, clause{"SAL-PICK"}, timeout{std::chrono::seconds{60}}, [] {
+    struct Place {
+        std::filesystem::path at = std::filesystem::temp_directory_path() / std::format("osal-many-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+        ~Place() {
+            std::error_code left;
+            std::filesystem::remove_all(at, left);
+        }
+    } const place;
+    std::filesystem::create_directories(place.at);
+    // More than a program may have open at once; and a pipe, which opens only for who writes into it.
+    for (int i = 0; i < 1500; ++i) std::ofstream{place.at / std::format("f{:05}", i)} << i;
+    const bool piped = std::system(std::format("mkfifo \"{}\"", (place.at / "pipe").string()).c_str()) == 0;
+    std::error_code no_link;
+    std::filesystem::create_symlink("f00007", place.at / "link", no_link);
+    Desk desk;
+    window(desk);
+    desk.person().displays().chooses([at = place.at](const display::Pick&) { return std::vector{at}; });
+    desk.points(1, 5, 5), desk.presses(1, opensal::button::left, true), desk.presses(1, opensal::button::left, false);
+    const auto pressed = until<Pointer>(desk, [](const Pointer& p) { return p.does == Does::presses; });
+    desk.send(Pick{.number = kPicked + 1, .surface = 1, .act = pressed ? pressed->act : 0, .what = What::directory});
+    const auto files = until<Files>(desk, [](const Files&) { return true; });
+    auto       held = desk.takes();
+    expect(fatal(files && files->names.size() == 1 && held.size() == 1));
+    const client::Chosen all{files->names.front(), std::move(held.front())};
+    const auto within = all.entries();
+    expect(fatal(within.has_value()));
+    expect(within->size() == 1500u + !no_link) << within->size() << (piped ? " with a pipe beside them" : "");
+    expect(!std::ranges::contains(*within, "pipe", &client::Chosen::Entry::name) && !all.open("pipe"));
+    expect(all.open("f01499").value().read() == "1499");
+    if (!no_link) expect(all.open("link").value().read() == "7") << "a link is what it leads to";
 }};
 
 UTest Headless__APictureIsAFileOthersRead{"Headless.APictureIsAFileOthersRead", tag{"headless"}, clause{"SAL-HEADLESS"}, [] {

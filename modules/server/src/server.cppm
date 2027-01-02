@@ -542,8 +542,11 @@ private:
             protocol_.clear();
             for (const auto& [number, node] : std::exchange(spoken_, {})) means(number);
         } else if (!s.surface || at(s.surface)) {
-            protocol_ = s.protocol;
-            if (s.surface) spoken_[s.surface] = s.node, means(s.surface);
+            // A program speaks one protocol: with another, every picture of it is told of anew.
+            const bool other = std::exchange(protocol_, s.protocol) != s.protocol;
+            if (s.surface) spoken_[s.surface] = s.node;
+            for (const auto& [number, node] : spoken_)
+                if (other || number == s.surface) means(number);
         }
         if (!manner_.readers) return;
         auto& readers = *manner_.readers->state();
@@ -924,7 +927,7 @@ private:
         if (!at(p.surface) || asked || !acts_.counts(p.act, now()) || !asks(p.what)) return say(Files{p.number, {}, false});
         picked_.push_back({p.number, p.surface, kPicked + ++last_pick_});
         lay(display::Pick{.number = picked_.back().theirs, .display = display_of(p.surface), .what = static_cast<display::What>(p.what),
-                          .title = named(one_line(p.title)), .name = p.name.substr(p.name.find_last_of("/\\") + 1), .endings = p.endings});
+                          .title = named(one_line(p.title)), .name = one_line(p.name.substr(p.name.find_last_of("/\\") + 1)), .endings = p.endings});
     }
 
     template <class M> void take(const M&, Handles&) { throw Misfit{std::format("a program says no message {}", M::kNumber)}; }

@@ -6,18 +6,25 @@ export import osal.client;
 
 export namespace osal::client {
 
+// The most `read` takes, where it is not told another.
+inline constexpr std::size_t kMostRead = 256 << 20;
+
 // A file or a directory. It is there for as long as somebody has this.
 class Chosen {
 public:
     Chosen(std::string name, link::Held held) : name_{std::move(name)}, held_{std::make_shared<link::Held>(std::move(held))} {}
     const std::string& name() const { return name_; }
     bool directory() const;
-    // All that a file holds.
-    std::expected<std::string, std::string> read() const;
+    // All that a file holds, if that is no more than `most` bytes.
+    std::expected<std::string, std::string> read(std::size_t most = kMostRead) const;
     // This, in the place of what it held.
     std::expected<void, std::string> write(std::string_view bytes) const;
-    // What lies in a directory, by name.
-    std::expected<std::vector<Chosen>, std::string> entries() const;
+    // The files and the directories in a directory, by name; a link is what it leads to. None of them is open yet: there may
+    // be more than a program may have open.
+    struct Entry { std::string name; bool directory { false }; };
+    std::expected<std::vector<Entry>, std::string> entries() const;
+    // One of them, by its name.
+    std::expected<Chosen, std::string> open(const std::string& name) const;
 
 private:
     std::string                 name_;
@@ -49,15 +56,23 @@ namespace {
 
 std::string words_of(std::string_view what, const std::string& name) { return std::format("{} {}", name, what); }
 
+// What a name of a directory finally refers to. Nothing is opened: a pipe is opened only once somebody writes into it.
+int kind_of(kal_dir within, std::string_view name) {
+    kal_node_info info{};
+    info.self_size = sizeof info;
+    return kal_fs_info(within, name.data(), name.size(), 0, 0, &info) == kal_ok ? info.kind : int{kal_node_absent};
+}
+
 }  // namespace
 
 bool Chosen::directory() const { return held_->directory() != 0; }
 
-std::expected<std::string, std::string> Chosen::read() const {
+std::expected<std::string, std::string> Chosen::read(std::size_t most) const {
     const kal_file file{held_->file()};
     kal_node_info  info{};
     info.self_size = sizeof info;
     if (!file.h || kal_fs_file_info(file, kal::fs::field::size, &info) != kal_ok) return std::unexpected(words_of("is no file that can be read", name_));
+    if (info.size > most) return std::unexpected(words_of(std::format("holds {} bytes, and no more than {} are read", info.size, most), name_));
     std::string out(static_cast<std::size_t>(info.size), '\0');
     for (std::size_t at = 0; at < out.size();) {
         const auto n = kal_fs_read_at(file, out.data() + at, out.size() - at, at);
@@ -79,11 +94,11 @@ std::expected<void, std::string> Chosen::write(std::string_view bytes) const {
     return {};
 }
 
-std::expected<std::vector<Chosen>, std::string> Chosen::entries() const {
+std::expected<std::vector<Chosen::Entry>, std::string> Chosen::entries() const {
     if (!directory()) return std::unexpected(words_of("is no directory", name_));
-    const kal_dir       dir{held_->directory()};
-    kal_uintptr         next{};
-    std::vector<Chosen> all;
+    const kal_dir      dir{held_->directory()};
+    kal_uintptr        next{};
+    std::vector<Entry> all;
     if (kal_fs_list_begin(dir, &next) != kal_ok) return std::unexpected(words_of("could not be looked into", name_));
     for (;;) {
         std::array<char, 1024> name{};
@@ -92,15 +107,24 @@ std::expected<std::vector<Chosen>, std::string> Chosen::entries() const {
         if (kal_fs_list_next(dir, &next, name.data(), name.size(), &size, &kind) != kal_ok) return std::unexpected(words_of("could not be looked into", name_));
         if (size == 0) break;
         if (size > name.size()) continue;
-        kal_dir  within{};
-        kal_file file{};
-        if (kind == kal_node_directory) {
-            if (kal_fs_open_dir(dir, name.data(), size, &within) == kal_ok) all.emplace_back(std::string(name.data(), size), link::Held{kal_handle{kal::kind::dir, within.h}});
-        } else if (kal_fs_open(dir, name.data(), size, kal::fs::open::read.bits, &file) == kal_ok)
-            all.emplace_back(std::string(name.data(), size), link::Held{kal_handle{kal::kind::file, file.h}});
+        const std::string_view text{name.data(), static_cast<std::size_t>(size)};
+        if (kind != kal_node_file && kind != kal_node_directory) kind = kind_of(dir, text);
+        if (kind == kal_node_file || kind == kal_node_directory) all.push_back({std::string(text), kind == kal_node_directory});
     }
-    std::ranges::sort(all, {}, &Chosen::name);
+    std::ranges::sort(all, {}, &Entry::name);
     return all;
+}
+
+std::expected<Chosen, std::string> Chosen::open(const std::string& name) const {
+    if (!directory()) return std::unexpected(words_of("is no directory", name_));
+    const kal_dir dir{held_->directory()};
+    kal_dir       within{};
+    kal_file      file{};
+    const int     kind = kind_of(dir, name);
+    if (kind == kal_node_directory && kal_fs_open_dir(dir, name.data(), name.size(), &within) == kal_ok) return Chosen{name, link::Held{kal_handle{kal::kind::dir, within.h}}};
+    if (kind == kal_node_file && kal_fs_open(dir, name.data(), name.size(), kal::fs::open::read.bits, &file) == kal_ok)
+        return Chosen{name, link::Held{kal_handle{kal::kind::file, file.h}}};
+    return std::unexpected(words_of("could not be opened", name));
 }
 
 std::uint64_t Picks::ask(Surfaces& to, surface::Pick pick) {
