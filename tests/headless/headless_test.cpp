@@ -154,9 +154,9 @@ UTest Headless__ADirectoryIsToldWhole{"Headless.ADirectoryIsToldWhole", tag{"hea
     std::filesystem::create_directories(place.at);
     // More than a program may have open at once; and a pipe, which opens only for who writes into it.
     for (int i = 0; i < 1500; ++i) std::ofstream{place.at / std::format("f{:05}", i)} << i;
-    // (Where a system has such a thing: what makes one on Windows makes a file.)
-    const bool piped = std::system(std::format("mkfifo \"{}\"", (place.at / "pipe").string()).c_str()) == 0 && std::filesystem::is_fifo(place.at / "pipe");
-    if (!piped) std::filesystem::remove(place.at / "pipe");
+    // (Asked for only where a system has such a thing: a tool of the same name on Windows leaves a file.)
+    constexpr bool pipes = std::filesystem::path::preferred_separator == '/';
+    const bool piped = pipes && std::system(std::format("mkfifo \"{}\"", (place.at / "pipe").string()).c_str()) == 0;
     std::error_code no_link;
     std::filesystem::create_symlink("f00007", place.at / "link", no_link);
     Desk desk;
