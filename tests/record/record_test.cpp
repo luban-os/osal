@@ -53,6 +53,11 @@ struct Picture { std::uint32_t width { 0 }; std::vector<std::uint32_t> pixels; b
 
 std::filesystem::path in(std::string_view name) { return std::filesystem::temp_directory_path() / std::format("osal-record-{}-{}", std::chrono::steady_clock::now().time_since_epoch().count(), name); }
 
+std::string all_of(const std::filesystem::path& file) {
+    std::ifstream bytes{file, std::ios::binary};
+    return {std::istreambuf_iterator<char>{bytes}, {}};
+}
+
 // A person at it, and what they saw last.
 Picture a_person(const std::filesystem::path& file) {
     // What is given to the program, which has it open as long as the person is there.
@@ -106,8 +111,7 @@ static UTest Record__WhatHappenedIsSaidAgain{"Record.WhatHappenedIsSaidAgain", t
     expect(picture == seen) << "the program draws for the session what it drew for the person";
 
     // Nothing of what was written, of the title, of the file's name or of what is in it; and a command is one still.
-    std::ifstream     in_file{file, std::ios::binary};
-    const std::string all{std::istreambuf_iterator<char>{in_file}, {}};
+    const auto all = all_of(file);
     for (const std::string_view word : {"Dear", "Ada", "sch", "letter to", "secret", "nobody"}) expect(!all.contains(word)) << word;
     std::size_t commands = 0, letters = 0;
     for (const auto& each : session->said()) {
@@ -157,7 +161,7 @@ static UTest Record__NobodyIsNamed{"Record.NobodyIsNamed", tag{"record"}, clause
 static UTest Record__WhatIsWrittenLaterIsLater{"Record.WhatIsWrittenLaterIsLater", tag{"record"}, clause{"SAL-RECORD"}, [] {
     const auto file = in("both");
     auto       ends = link::End::pair(), shows = link::End::pair();
-    auto       recorder = osal::Recorder::between(ends->second, shows->first, file);
+    auto       recorder = osal::Recorder::between(std::move(ends->second), std::move(shows->first), file);
     expect(fatal(recorder.has_value()));
     constexpr int kEach = 5000;
     const auto    says = [](std::shared_ptr<link::End> end, auto message) { return std::jthread{[=] { for (int i = 0; i < kEach; ++i) end->send(encode(message)); }}; };
@@ -165,15 +169,14 @@ static UTest Record__WhatIsWrittenLaterIsLater{"Record.WhatIsWrittenLaterIsLater
     {
         const auto a = says(ends->first, Title{.surface = 1, .title = "a"}), b = says(shows->second, Shown{1, 1, 1}), c = hears(ends->first), d = hears(shows->second);
     }
-    ends->first->shut(), shows->second->shut();
+    ends->first.reset(), shows->second.reset();    // who is told so on every system
     (*recorder)->wait();
     const auto session = osal::Session::read(file);
     expect(fatal(session.has_value())) << (session ? "" : session.error());
     expect(session->said().size() == 2u * kEach);
     expect(std::ranges::is_sorted(session->said(), {}, &osal::Said::when));
     // Said by the file itself, not put right as it is read.
-    std::ifstream     bytes{file, std::ios::binary};
-    const std::string all{std::istreambuf_iterator<char>{bytes}, {}};
+    const auto all = all_of(file);
     const auto        number = [&](std::size_t at, int of) { std::uint64_t v = 0; for (int i = 0; i < of; ++i) v |= std::uint64_t{static_cast<unsigned char>(all[at + static_cast<std::size_t>(i)])} << (8 * i); return v; };
     std::uint64_t     last = 0;
     bool              later = true;
