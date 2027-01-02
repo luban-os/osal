@@ -97,10 +97,18 @@ UTest Headless__ASystemReadsAProgramToAPerson{"Headless.ASystemReadsAProgramToAP
 }};
 
 UTest Headless__WhatAPersonChoseIsUsedByItsHandle{"Headless.WhatAPersonChoseIsUsedByItsHandle", tag{"headless"}, clause{"SAL-PICK"}, [] {
+    // Gone when the case ends, after all that holds a file of it: Windows removes no file that is open.
+    struct Place {
+        std::filesystem::path at = std::filesystem::temp_directory_path() / std::format("osal-chosen-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+        ~Place() {
+            std::error_code left;
+            std::filesystem::remove_all(at, left);
+        }
+    } const place;
+    const auto& at = place.at;
+    std::filesystem::create_directories(at / "within");
     Desk desk;
     window(desk);
-    const auto at = std::filesystem::temp_directory_path() / std::format("osal-chosen-{}", std::chrono::steady_clock::now().time_since_epoch().count());
-    std::filesystem::create_directories(at / "within");
     std::ofstream{at / "b.txt"} << "what it holds, and more";
     std::ofstream{at / "a.txt"} << "";
     const auto chosen = [&](What what, std::filesystem::path path) -> std::optional<client::Chosen> {
@@ -126,7 +134,6 @@ UTest Headless__WhatAPersonChoseIsUsedByItsHandle{"Headless.WhatAPersonChoseIsUs
     expect(saved->write("short") && !saved->entries());
     std::ifstream file{at / "b.txt"};
     expect(std::string{std::istreambuf_iterator<char>{file}, {}} == "short");
-    std::filesystem::remove_all(at);
 }};
 
 UTest Headless__APictureIsAFileOthersRead{"Headless.APictureIsAFileOthersRead", tag{"headless"}, clause{"SAL-HEADLESS"}, [] {
