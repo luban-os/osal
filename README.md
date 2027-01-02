@@ -21,8 +21,10 @@ osal::client::Window window{*to, {.title = "Hello", .name = "hello", .width = 64
 | [`modules/client`](modules/client), [`modules/vulkan`](modules/vulkan) | a program's side: windows and their pictures, or those Vulkan draws |
 | [`modules/screen`](modules/screen), [`modules/letters`](modules/letters) | all surfaces upon one display, where no other system has windows |
 | [`modules/far`](modules/far) | a program's windows on another device, over a stream of bytes |
+| [`modules/record`](modules/record) | what happened to a program's windows, in a file, and said to it again |
 | [`modules/headless`](modules/headless) | surfaces in memory, and the hands and eyes of who uses a program by them |
 | [`apps/osal`](apps/osal) | the program |
+| [`apps/session`](apps/session) | `osal-session`: records what happens to a program, and has it happen again |
 | [`apps/letter`](apps/letter), [`apps/triangle`](apps/triangle) | small programs with windows, to try it with |
 
 ## What it is not

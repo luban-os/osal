@@ -1,0 +1,19 @@
+# The program `osal-session`: what happened to a program's windows, kept in a file and said to it again. A tool of who makes programs; no program
+# that is shown to a person has anything of it.
+[package]
+namespace   = "osal"
+name        = "session"
+version     = "0.1.0"
+description = "Records what happens to a program's windows, and has it happen again without a display"
+license     = "Apache-2.0"
+
+[targets.osal-session]
+kind = "bin"
+main = "src/main.cpp"
+
+[dependencies]
+osal.headless      = { path = "../../modules/headless" }
+osal.record        = { path = "../../modules/record" }
+openhal.link       = { git = "https://github.com/luban-os/ohal.git", rev = "705c7b2b8362f422b9c7443a275fdcf60f681643" }
+mcpplibs.cmdline   = "0.8.0"
+mcpplibs.os        = "0.4.27"

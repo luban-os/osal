@@ -28,3 +28,14 @@ for image in letter triangle; do
   OPENSAL="$images/osal.oke" OPENHAL_DISPLAY="$OSAL_TEST_DISPLAYS" okrun "$images/$image.oke" --check
 done
 echo "::endgroup::"
+
+# What happened to a program is the same on every system: a session of a person at `letter`, recorded on Linux, is played here, and its
+# pictures are those of the repository, byte for byte. One recorded here is played as well. Where `letter` draws otherwise, by intent,
+# a person records another: osal-session record tests/session/letter.session -- letter, and takes the pictures of `play --seen`.
+echo "::group::a session"
+session() { okrun "$images/osal-session.oke" "$@"; }
+session play tests/session/letter.session --seen seen -- "$images/letter.oke"
+for surface in 1 2; do cmp "seen/$surface.png" "tests/session/letter-$surface.png"; done
+OPENSAL="$images/osal.oke" OPENHAL_DISPLAY="$OSAL_TEST_DISPLAYS" session record here.session -- "$images/letter.oke" --check
+session play here.session -- "$images/letter.oke" --check
+echo "::endgroup::"
